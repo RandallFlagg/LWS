@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "lws-core",
+    "lws-event",
+    "lws-platform",
+    "lws-win32",
+    "lws-wayland",
+    "lws-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.82"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3

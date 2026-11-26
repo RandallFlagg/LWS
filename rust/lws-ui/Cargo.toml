@@ -1,0 +1,9 @@
+[package]
+edition = "2024"
+name = "lws-ui"
+description = "Reusable controls, layout, text rendering, popups, context menus, bitmap presentation."
+
+[dependencies]
+lws-core = { path = "../lws-core" }
+lws-platform = { path = "../lws-platform" }
+lws-event = { path = "../lws-event" }

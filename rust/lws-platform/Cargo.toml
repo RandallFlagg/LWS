@@ -1,0 +1,8 @@
+[package]
+edition = "2024"
+name = "lws-platform"
+description = "PlatformContext, Window handle, backend abstraction, task queue, failure handling."
+
+[dependencies]
+lws-core = { path = "../lws-core" }
+lws-event = { path = "../lws-event" }

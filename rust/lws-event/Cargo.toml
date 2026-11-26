@@ -1,0 +1,7 @@
+[package]
+edition = "2024"
+name = "lws-event"
+description = "Listener/event system for LWS — registration, dispatch, pending-list mutation, Close semantics."
+
+[dependencies]
+lws-core = { path = "../lws-core" }

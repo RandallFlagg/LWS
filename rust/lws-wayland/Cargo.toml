@@ -1,0 +1,10 @@
+[package]
+edition = "2024"
+name = "lws-wayland"
+description = "Wayland backend for LWS using `wayland-client` FFI."
+
+[dependencies]
+lws-core = { path = "../lws-core" }
+lws-platform = { path = "../lws-platform" }
+lws-event = { path = "../lws-event" }
+wayland-client = "0.31"

@@ -1,0 +1,6 @@
+[package]
+edition = "2024"
+name = "lws-core"
+description = "Pure Rust types for LWS: Result, WindowConfig, geometry, input enums — no backend dependency."
+
+[dependencies]
