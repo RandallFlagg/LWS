@@ -9,3 +9,5 @@
 
 pub mod event_connection;
 pub mod listener_state;
+
+pub use listener_state::{EventConnection, ListenerState};

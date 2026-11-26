@@ -1,11 +1,3 @@
-//! Event connection handle — thread-affine, movable, disconnectable.
+//! Event connection handle — defined in [`listener_state`].
 
-/// Opaque connection handle returned by `listen`.
-pub struct EventConnection {}
-
-impl EventConnection {
-    pub fn disconnect(&mut self) {}
-    pub fn is_connected(&self) -> bool {
-        false
-    }
-}
+pub use crate::listener_state::EventConnection;

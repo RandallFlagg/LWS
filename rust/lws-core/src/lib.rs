@@ -7,6 +7,7 @@
 // Re-exported public types.
 pub mod bitmap;
 pub mod enums;
+pub mod event;
 pub mod input;
 pub mod result;
 pub mod string_defs;
