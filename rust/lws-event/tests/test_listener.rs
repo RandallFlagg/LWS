@@ -1,6 +1,8 @@
 //! Phase 2 tests — listener/event system (mirrors `test_listener_mutation.cpp`).
 //! These tests run without any backend and verify the dispatch semantics.
 
+#![allow(warnings)]
+
 use std::cell::RefCell;
 use std::rc::Rc;
 

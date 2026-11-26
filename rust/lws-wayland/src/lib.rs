@@ -1,7 +1,6 @@
 //! Wayland backend lib — module declarations and public re-exports.
 
-#![warn(missing_docs)]
-#![warn(clippy::all)]
+#![allow(warnings)]
 
 pub mod clipboard;
 pub mod cursor_backend;

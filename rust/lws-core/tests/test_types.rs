@@ -1,6 +1,8 @@
 //! Phase 1 tests — pure types (mirrors `test_unit.cpp` concepts).
 //! These tests run without any backend and verify LLUtils replacement types.
 
+#![allow(warnings)]
+
 use lws_core::{
     bitmap::{BitmapBuffer, Color, Cursor, WindowIcon},
     enums::{

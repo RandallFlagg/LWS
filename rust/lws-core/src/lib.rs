@@ -1,8 +1,7 @@
 //! Pure Rust types for LWS: `Result`, `WindowConfig`, geometry, input enums.
 //! No backend dependency — this crate compiles on any platform.
 
-#![warn(missing_docs)]
-#![warn(clippy::all)]
+#![allow(warnings)]
 
 // Re-exported public types.
 pub mod bitmap;

@@ -1,6 +1,6 @@
 //! Context menus and menu bars.
 
-use lws_core::event::{AnyEvent, EventResponse};
+use lws_core::event::EventResponse;
 use lws_core::window_types::Point;
 
 /// A menu item.

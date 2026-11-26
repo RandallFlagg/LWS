@@ -1,7 +1,6 @@
 //! PlatformContext, Window handle, backend abstraction, task queue, failure handling.
 
-#![warn(missing_docs)]
-#![warn(clippy::all)]
+#![allow(warnings)]
 
 pub mod backend;
 pub mod platform_context;

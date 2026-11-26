@@ -1,12 +1,122 @@
-//! TextBox control — single-line and multiline text editing.
+//! TextBox control — single-line and multiline text editing with
+//! normalization, transactional edit phases, input filters, and validation.
 
-use lws_core::event::{AnyEvent, EventResponse};
+use lws_core::event::EventResponse;
 use lws_core::input::KeyCode;
 use lws_core::result::Result as LwsResult;
 
-/// TextBox — editable text control.
+/// Origin of a text edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextEditOrigin {
+    #[default]
+    Typing,
+    Paste,
+    Delete,
+}
+
+/// Phase of a text edit transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EditPhase {
+    #[default]
+    Preview,
+    Commit,
+    Cancel,
+}
+
+/// Result of an input filter: `Ok` means the draft is accepted, `Err` carries
+/// an error message shown as validation feedback.
+pub type InputFilterResult = std::result::Result<(), String>;
+
+/// A text input filter: receives a candidate draft and its origin, returns
+/// whether the draft is acceptable.
+pub type InputFilter = Box<dyn FnMut(&str, TextEditOrigin) -> InputFilterResult>;
+
+/// Built-in input filters.
+pub mod InputFilters {
+    use super::{InputFilter, TextEditOrigin};
+    /// Accepts only decimal integers, optionally signed.
+    pub fn Number(allow_negative: bool) -> InputFilter {
+        Box::new(move |draft: &str, _origin: TextEditOrigin| {
+            if draft.is_empty() {
+                return Ok(());
+            }
+            let s = draft.trim();
+            if s.is_empty() {
+                return Ok(());
+            }
+            let start = if allow_negative && s.starts_with('-') {
+                1
+            } else {
+                0
+            };
+            if start == 1 && s.len() == 1 {
+                return Ok(());
+            }
+            for ch in s[start..].chars() {
+                if !ch.is_ascii_digit() {
+                    return Err("Expected a digit".to_string());
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Accepts only hexadecimal digits, optionally with `0x` or `#` prefix.
+    pub fn Hexadecimal(allow_prefix: bool) -> InputFilter {
+        Box::new(move |draft: &str, _origin: TextEditOrigin| {
+            if draft.is_empty() {
+                return Ok(());
+            }
+            let s = draft.trim();
+            if s.is_empty() {
+                return Ok(());
+            }
+            let rest = if allow_prefix
+                && (s.starts_with("0x") || s.starts_with("0X") || s.starts_with('#'))
+            {
+                &s[2.min(s.len())..]
+            } else {
+                s
+            };
+            if rest.is_empty() {
+                return Ok(());
+            }
+            for ch in rest.chars() {
+                if !ch.is_ascii_hexdigit() {
+                    return Err("Expected a hexadecimal digit".to_string());
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+/// Normalizes line endings: `\r\n` and `\r` become `\n`.
+pub fn normalize(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\r' {
+            out.push('\n');
+            i += 1;
+            if i < bytes.len() && bytes[i] == b'\n' {
+                i += 1;
+            }
+        } else {
+            out.push(bytes[i] as char);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// TextBox — editable text control with transactional editing.
 pub struct TextBox {
+    /// Committed (published) text.
     pub text: String,
+    /// Current draft (uncommitted) text.
+    pub draft: String,
     pub placeholder: String,
     pub cursor_position: usize,
     pub selection_start: usize,
@@ -15,13 +125,21 @@ pub struct TextBox {
     pub read_only: bool,
     pub password: bool,
     pub max_length: Option<usize>,
+    /// Current input filter, if any.
+    pub input_filter: Option<InputFilter>,
+    /// Current validation error message, empty when valid.
+    pub validation: String,
+    /// Whether there is an active input error.
+    pub input_error: bool,
     pub on_text_changed: Option<Box<dyn FnMut(&str)>>,
+    pub on_edit: Option<Box<dyn FnMut(&str, EditPhase)>>,
 }
 
 impl TextBox {
     pub fn new() -> Self {
         Self {
             text: String::new(),
+            draft: String::new(),
             placeholder: String::new(),
             cursor_position: 0,
             selection_start: 0,
@@ -30,61 +148,172 @@ impl TextBox {
             read_only: false,
             password: false,
             max_length: None,
+            input_filter: None,
+            validation: String::new(),
+            input_error: false,
             on_text_changed: None,
+            on_edit: None,
         }
     }
 
     pub fn with_text(text: &str) -> Self {
+        let normalized = normalize(text);
         Self {
-            text: text.to_string(),
+            text: normalized.clone(),
+            draft: normalized.clone(),
+            cursor_position: normalized.len(),
             ..Self::new()
         }
     }
 
+    /// Returns the committed text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Returns the current draft text.
+    pub fn draft(&self) -> &str {
+        &self.draft
+    }
+
+    /// Sets the committed text, clearing any draft.
     pub fn set_text(&mut self, text: &str) {
-        self.text = text.to_string();
-        self.cursor_position = self.text.len();
+        let normalized = normalize(text);
+        self.text = normalized.clone();
+        self.draft = normalized.clone();
+        self.cursor_position = normalized.len();
+        self.validation.clear();
+        self.input_error = false;
         if let Some(ref mut f) = self.on_text_changed {
-            f(text);
+            f(&self.text);
         }
     }
 
+    /// Applies a candidate draft, firing Preview phase if an edit callback is set.
+    /// Returns whether the draft was accepted by the input filter.
+    pub fn apply_draft(&mut self, candidate: &str, origin: TextEditOrigin) -> bool {
+        if self.read_only {
+            return false;
+        }
+        if let Some(ref mut filter) = self.input_filter {
+            if filter(candidate, origin).is_err() {
+                self.input_error = true;
+                return false;
+            }
+        }
+        self.input_error = false;
+        self.draft = candidate.to_string();
+        if let Some(ref mut f) = self.on_edit {
+            f(&self.draft, EditPhase::Preview);
+        }
+        true
+    }
+
+    /// Commits the draft as the new text, firing Commit phase.
+    pub fn commit(&mut self) {
+        if let Some(ref mut f) = self.on_edit {
+            f(&self.draft, EditPhase::Commit);
+        }
+        self.text = self.draft.clone();
+        self.cursor_position = self.text.len();
+        self.validation.clear();
+        self.input_error = false;
+        if let Some(ref mut f) = self.on_text_changed {
+            f(&self.text);
+        }
+    }
+
+    /// Cancels the draft, reverting to the committed text, firing Cancel phase.
+    pub fn cancel(&mut self) {
+        if let Some(ref mut f) = self.on_edit {
+            f(&self.draft, EditPhase::Cancel);
+        }
+        self.draft = self.text.clone();
+        self.cursor_position = self.text.len();
+        self.validation.clear();
+        self.input_error = false;
+    }
+
+    /// Sets a validation error message.
+    pub fn set_validation(&mut self, message: &str) {
+        self.validation = message.to_string();
+        self.input_error = !message.is_empty();
+    }
+
+    /// Returns whether there is an active input error.
+    pub fn has_input_error(&self) -> bool {
+        self.input_error
+    }
+
+    /// Returns the current validation error message, if any.
+    pub fn validation(&self) -> &str {
+        &self.validation
+    }
+
+    /// Sets the input filter.
+    pub fn set_input_filter(&mut self, filter: Option<InputFilter>) {
+        self.input_filter = filter;
+    }
+
+    /// Sets whether the control is read-only.
+    pub fn set_read_only(&mut self, read_only: bool) {
+        self.read_only = read_only;
+    }
+
+    /// Inserts a character at the cursor position within the draft.
     pub fn insert_char(&mut self, ch: char) -> LwsResult {
         if self.read_only {
             return LwsResult::InvalidState;
         }
         if let Some(max) = self.max_length {
-            if self.text.len() >= max {
+            if self.draft.len() >= max {
                 return LwsResult::InvalidState;
             }
         }
-        self.text.insert(self.cursor_position, ch);
-        self.cursor_position += 1;
-        if let Some(ref mut f) = self.on_text_changed {
-            f(&self.text);
+        let candidate = {
+            let mut s = self.draft.clone();
+            s.insert(self.cursor_position, ch);
+            s
+        };
+        if !self.apply_draft(&candidate, TextEditOrigin::Typing) {
+            return LwsResult::InvalidState;
         }
+        self.cursor_position += 1;
         LwsResult::Success
     }
 
+    /// Deletes the character before the cursor in the draft.
     pub fn delete_backward(&mut self) {
         if self.read_only || self.cursor_position == 0 {
             return;
         }
-        self.text.remove(self.cursor_position - 1);
+        let candidate = {
+            let mut s = self.draft.clone();
+            s.remove(self.cursor_position - 1);
+            s
+        };
+        self.apply_draft(&candidate, TextEditOrigin::Delete);
         self.cursor_position -= 1;
-        if let Some(ref mut f) = self.on_text_changed {
-            f(&self.text);
-        }
     }
 
+    /// Deletes the character after the cursor in the draft.
     pub fn delete_forward(&mut self) {
-        if self.read_only || self.cursor_position >= self.text.len() {
+        if self.read_only || self.cursor_position >= self.draft.len() {
             return;
         }
-        self.text.remove(self.cursor_position);
-        if let Some(ref mut f) = self.on_text_changed {
-            f(&self.text);
-        }
+        let candidate = {
+            let mut s = self.draft.clone();
+            s.remove(self.cursor_position);
+            s
+        };
+        self.apply_draft(&candidate, TextEditOrigin::Delete);
+    }
+
+    /// Replaces the entire draft text (e.g. from SetText during an edit session).
+    pub fn set_draft(&mut self, text: &str) {
+        let normalized = normalize(text);
+        self.draft = normalized.clone();
+        self.cursor_position = normalized.len();
     }
 
     pub fn handle_key(&mut self, key: KeyCode) -> EventResponse {
@@ -104,7 +333,7 @@ impl TextBox {
                 EventResponse::Handled
             }
             KeyCode::Right => {
-                if self.cursor_position < self.text.len() {
+                if self.cursor_position < self.draft.len() {
                     self.cursor_position += 1;
                 }
                 EventResponse::Handled
@@ -114,7 +343,7 @@ impl TextBox {
                 EventResponse::Handled
             }
             KeyCode::End => {
-                self.cursor_position = self.text.len();
+                self.cursor_position = self.draft.len();
                 EventResponse::Handled
             }
             KeyCode::Enter if self.multiline => {
@@ -123,6 +352,23 @@ impl TextBox {
             }
             _ => EventResponse::Unhandled,
         }
+    }
+
+    pub fn handle_text_input(&mut self, text: &str) -> EventResponse {
+        if self.read_only {
+            return EventResponse::Unhandled;
+        }
+        let normalized = normalize(text);
+        let candidate = {
+            let mut s = self.draft.clone();
+            s.replace_range(self.cursor_position..self.cursor_position, &normalized);
+            s
+        };
+        if !self.apply_draft(&candidate, TextEditOrigin::Typing) {
+            return EventResponse::Unhandled;
+        }
+        self.cursor_position += normalized.chars().count();
+        EventResponse::Handled
     }
 }
 

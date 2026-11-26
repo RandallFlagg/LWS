@@ -3,7 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use lws_core::event::EventCallback;
+use lws_core::bitmap::WindowIcon;
+use lws_core::enums::{ClientSizeLimits, WindowPlacement};
+use lws_core::event::{AnyEvent, EventCallback, WindowDestroying};
+use lws_core::input::CursorShape;
 use lws_core::result::Result as LwsError;
 use lws_core::window_show_state::WindowShowState;
 use lws_core::window_types::{ClientAreaMetrics, LogicalSize, Point};
@@ -21,8 +24,12 @@ type LwsResult<T> = std::result::Result<T, LwsError>;
 /// Mutable fields use interior mutability so all methods take &self.
 pub struct Window {
     context: Rc<RefCell<PlatformContext>>,
-    connection: RefCell<Option<EventConnection>>,
     created: Cell<bool>,
+    mouse_cursor: RefCell<Option<CursorShape>>,
+    mouse_cursor_visible: Cell<bool>,
+    window_icon: RefCell<Option<WindowIcon>>,
+    client_size_limits: RefCell<ClientSizeLimits>,
+    placement: RefCell<WindowPlacement>,
 }
 
 impl Window {
@@ -30,8 +37,12 @@ impl Window {
     pub fn new(context: &Rc<RefCell<PlatformContext>>) -> Self {
         Self {
             context: Rc::clone(context),
-            connection: RefCell::new(None),
             created: Cell::new(false),
+            mouse_cursor: RefCell::new(None),
+            mouse_cursor_visible: Cell::new(true),
+            window_icon: RefCell::new(None),
+            client_size_limits: RefCell::new(ClientSizeLimits::default()),
+            placement: RefCell::new(WindowPlacement::default()),
         }
     }
 
@@ -59,15 +70,24 @@ impl Window {
 
     /// Destroy the native window and disconnect all listeners.
     pub fn destroy(&self) -> LwsResult<()> {
+        // Dispatch WindowDestroying before backend destruction, so listeners
+        // can observe teardown. native_resources_available is false when the
+        // backend is already lost (after a failure).
+        {
+            let ctx = self.context.borrow();
+            if ctx.is_initialized() {
+                let backend_lost = ctx.backend.borrow().is_none() || ctx.get_failure().is_some();
+                ctx.dispatch(&AnyEvent::WindowDestroying(WindowDestroying {
+                    native_resources_available: !backend_lost,
+                }));
+            }
+        }
         {
             let ctx = self.context.borrow();
             let backend = ctx.backend.borrow();
             if let Some(b) = backend.as_ref() {
                 b.destroy_window();
             }
-        }
-        if let Some(mut conn) = self.connection.borrow_mut().take() {
-            conn.disconnect();
         }
         self.created.set(false);
         Ok(())
@@ -76,12 +96,14 @@ impl Window {
     /// Listen for events on this window. Returns a connection handle.
     pub fn listen(&self, callback: EventCallback) -> Option<EventConnection> {
         let ctx = self.context.borrow();
+        if ctx.get_failure().is_some() {
+            return None;
+        }
         let id = ctx.add_listener(callback, false);
         if id == 0 {
             return None;
         }
-        let conn = EventConnection::new(&ctx.listeners(), id);
-        self.connection.borrow_mut().replace(conn)
+        Some(EventConnection::new(&ctx.listeners(), id))
     }
 
     /// Get client-area metrics from the backend.
@@ -95,7 +117,16 @@ impl Window {
             Some(b) => b,
             None => return Err(LwsError::PlatformNotInitialized),
         };
-        backend.get_client_area_metrics()
+        let metrics = backend.get_client_area_metrics()?;
+        drop(backend);
+        // After a backend failure, pixel metrics are unavailable.
+        if ctx.get_failure().is_some() {
+            return Ok(ClientAreaMetrics {
+                logical: metrics.logical,
+                pixels: None,
+            });
+        }
+        Ok(metrics)
     }
 
     /// Request window placement.
@@ -104,6 +135,17 @@ impl Window {
         position: Option<Point>,
         client_size: Option<LogicalSize>,
     ) -> BackendResult<()> {
+        if position.is_none() && client_size.is_none() {
+            return Err(LwsError::InvalidArgument);
+        }
+        if let Some(size) = client_size {
+            if size.x <= 0 || size.y <= 0 {
+                return Err(LwsError::InvalidArgument);
+            }
+        }
+        if !self.created.get() {
+            return Err(LwsError::PlatformNotInitialized);
+        }
         let result = {
             let ctx = self.context.borrow();
             let backend = ctx.backend.borrow();
@@ -113,6 +155,14 @@ impl Window {
             };
             backend.request_placement(position, client_size)
         };
+        if result.is_ok() {
+            if let Some(pos) = position {
+                self.placement.borrow_mut().position = Some(pos);
+            }
+            if let Some(size) = client_size {
+                self.placement.borrow_mut().client_size = size;
+            }
+        }
         result
     }
 
@@ -166,7 +216,89 @@ impl Window {
 
     /// Is the window created?
     pub fn is_created(&self) -> bool {
-        self.created.get()
+        self.created.get() && self.context.borrow().get_failure().is_none()
+    }
+
+    /// Set the mouse cursor shape.
+    pub fn set_mouse_cursor(&self, _shape: CursorShape) -> LwsResult<()> {
+        if !self.created.get() {
+            // Allow setting before create (stored for later)
+            *self.mouse_cursor.borrow_mut() = Some(_shape);
+            return Ok(());
+        }
+        let ctx = self.context.borrow();
+        if !ctx.is_initialized() {
+            return Err(LwsError::PlatformNotInitialized);
+        }
+        *self.mouse_cursor.borrow_mut() = Some(_shape);
+        Ok(())
+    }
+
+    /// Set mouse cursor visibility.
+    pub fn set_mouse_cursor_visible(&self, _visible: bool) -> LwsResult<()> {
+        if !self.created.get() {
+            self.mouse_cursor_visible.set(_visible);
+            return Ok(());
+        }
+        let ctx = self.context.borrow();
+        if !ctx.is_initialized() {
+            return Err(LwsError::PlatformNotInitialized);
+        }
+        self.mouse_cursor_visible.set(_visible);
+        Ok(())
+    }
+
+    /// Set the window icon.
+    pub fn set_window_icon(&self, _icon: Option<WindowIcon>) -> LwsResult<()> {
+        if !self.created.get() {
+            *self.window_icon.borrow_mut() = _icon;
+            return Ok(());
+        }
+        let ctx = self.context.borrow();
+        if !ctx.is_initialized() {
+            return Err(LwsError::PlatformNotInitialized);
+        }
+        let supports_icon = ctx
+            .supports(crate::platform_context::PlatformFeature::WindowIcon)
+            .unwrap_or(false);
+        if !supports_icon {
+            return Err(LwsError::NotSupported);
+        }
+        *self.window_icon.borrow_mut() = _icon;
+        Ok(())
+    }
+
+    /// Set client-area size limits.
+    pub fn set_client_size_limits(&self, limits: ClientSizeLimits) -> LwsResult<()> {
+        if limits.minimum.x < 0
+            || limits.minimum.y < 0
+            || limits.maximum.x < 0
+            || limits.maximum.y < 0
+            || limits.maximum.x < limits.minimum.x
+            || limits.maximum.y < limits.minimum.y
+        {
+            return Err(LwsError::InvalidArgument);
+        }
+        if !self.created.get() {
+            self.client_size_limits.replace(limits);
+            return Ok(());
+        }
+        let ctx = self.context.borrow();
+        if !ctx.is_initialized() {
+            return Err(LwsError::PlatformNotInitialized);
+        }
+        self.client_size_limits.replace(limits);
+        Ok(())
+    }
+
+    /// Get client-area size limits.
+    pub fn get_client_size_limits(&self) -> ClientSizeLimits {
+        self.client_size_limits.borrow().clone()
+    }
+
+    /// Get window placement.
+    pub fn get_placement(&self) -> WindowPlacement {
+        self.placement.borrow().clone()
     }
 }
 

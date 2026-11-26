@@ -1,6 +1,6 @@
 //! Layout panels: StackPanel, DockPanel, FlowPanel, SplitPanel, Panel.
 
-use crate::control::{Control, ControlState};
+use crate::control::Control;
 use lws_core::window_types::LogicalSize;
 
 /// Base panel with children.
@@ -278,7 +278,10 @@ impl SplitPanel {
             }
             if let Some(ref mut child) = self.second {
                 let y = self.base.y + self.divider_position + self.divider_size;
-                let h = self.base.height - self.divider_position - self.divider_size;
+                let h = self
+                    .base
+                    .height
+                    .saturating_sub(self.divider_position + self.divider_size);
                 child.set_rect(self.base.x, y, self.base.width, h);
             }
         }

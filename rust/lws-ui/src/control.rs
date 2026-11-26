@@ -1,11 +1,8 @@
 //! Base control trait and types.
 
-use lws_core::event::{
-    AnyEvent, EventResponse, FocusGained, FocusLost, MouseButtonEvent, MouseLeave, Paint,
-};
+use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::{KeyCode, MouseButton};
-use lws_core::window_show_state::WindowShowState;
-use lws_core::window_types::{LogicalSize, Point};
+use lws_core::window_types::LogicalSize;
 
 /// Base trait for all UI controls.
 pub trait Control {
@@ -172,8 +169,10 @@ impl Control for Button {
                 pressed: true,
                 ..
             }) => {
-                if let Some(ref mut f) = self.on_click {
-                    f();
+                if self.base.enabled {
+                    if let Some(ref mut f) = self.on_click {
+                        f();
+                    }
                 }
                 EventResponse::Handled
             }

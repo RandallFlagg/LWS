@@ -20,6 +20,7 @@ pub type BackendResult<T> = std::result::Result<T, LwsError>;
 pub enum LoopResult {
     Quit,
     Continue,
+    Failed,
 }
 
 /// Platform backend trait. Each backend (Win32, Wayland) implements this.

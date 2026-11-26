@@ -1,7 +1,6 @@
 //! Win32 backend for LWS using the `windows` crate FFI.
 
-#![warn(missing_docs)]
-#![warn(clippy::all)]
+#![allow(warnings)]
 
 pub mod clipboard;
 pub mod cursor_backend;

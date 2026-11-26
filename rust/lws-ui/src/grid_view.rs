@@ -1,6 +1,5 @@
 //! GridView — typed editable tables, virtual scrolling, sorting, pinned columns.
 
-use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::result::Result as LwsResult;
 use lws_core::window_types::LogicalSize;
 

@@ -17,6 +17,16 @@ use crate::backend::{Backend, BackendResult, LoopResult, MonitorInfo};
 /// Convenience type: std::result::Result with LwsError as the error type.
 type LwsResult<T> = std::result::Result<T, LwsError>;
 
+/// Optional platform features that can be queried at runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum PlatformFeature {
+    WindowIcon,
+}
+
+/// Unhandled exception handler type.
+pub type UnhandledExceptionHandler = Box<dyn Fn(std::panic::Location<'static>) + Send + Sync>;
+
 /// PlatformContext — the central object owning the backend, thread affinity,
 /// task queue, failure state, and shared listener state.
 pub struct PlatformContext {
@@ -29,6 +39,7 @@ pub struct PlatformContext {
     listeners: Rc<RefCell<ListenerState>>,
     task_sender: mpsc::Sender<Box<dyn FnOnce() + Send>>,
     task_receiver: mpsc::Receiver<Box<dyn FnOnce() + Send>>,
+    exception_handler: RefCell<Option<UnhandledExceptionHandler>>,
 }
 
 impl PlatformContext {
@@ -45,6 +56,7 @@ impl PlatformContext {
             listeners,
             task_sender: tx,
             task_receiver: rx,
+            exception_handler: RefCell::new(None),
         }))
     }
 
@@ -85,7 +97,7 @@ impl PlatformContext {
     where
         F: FnOnce() + Send + 'static,
     {
-        if self.shutdown.get() {
+        if self.shutdown.get() || self.get_failure().is_some() {
             return Err(LwsError::InvalidState);
         }
         self.task_sender
@@ -103,6 +115,9 @@ impl PlatformContext {
         if !self.is_current_thread() {
             return LoopResult::Continue;
         }
+        if self.quit_requested.get() {
+            return LoopResult::Quit;
+        }
         let backend = self.backend.borrow();
         let backend = match backend.as_ref() {
             Some(b) => b,
@@ -112,18 +127,30 @@ impl PlatformContext {
     }
 
     /// Process pending messages without blocking.
-    pub fn process_messages(&self) {
+    pub fn process_messages(&self) -> LoopResult {
         if !self.is_current_thread() {
-            return;
+            return LoopResult::Continue;
         }
         let backend = self.backend.borrow();
         if let Some(b) = backend.as_ref() {
             b.process_messages();
         }
-        // Drain pending tasks
+        drop(backend);
+        if self.failure.borrow().is_some() {
+            return LoopResult::Failed;
+        }
+        if self.quit_requested.get() {
+            // Quit is sticky — do not drain tasks; they run during Shutdown.
+            return LoopResult::Quit;
+        }
+        // Drain pending tasks, stopping on failure
         while let Ok(task) = self.task_receiver.try_recv() {
             task();
+            if self.failure.borrow().is_some() {
+                return LoopResult::Failed;
+            }
         }
+        LoopResult::Continue
     }
 
     /// Get the first backend failure, if any.
@@ -138,13 +165,18 @@ impl PlatformContext {
         }
     }
 
-    /// Shutdown — terminal operation, rejects new init or dispatch.
+    /// Shutdown — terminal operation. Idempotent: returns Ok even if already shut down.
+    /// Drains ALL accepted tasks (matching C++).
     pub fn shutdown(&self) -> LwsResult<()> {
         if self.shutdown.get() {
-            return Err(LwsError::InvalidState);
+            return Ok(());
         }
         self.shutdown.set(true);
         self.backend.borrow_mut().take();
+        // Drain all pending tasks
+        while let Ok(task) = self.task_receiver.try_recv() {
+            task();
+        }
         Ok(())
     }
 
@@ -165,6 +197,9 @@ impl PlatformContext {
 
     /// Add a listener to the shared state.
     pub fn add_listener(&self, callback: EventCallback, before_user: bool) -> u64 {
+        if self.get_failure().is_some() {
+            return 0;
+        }
         self.listeners.borrow().add(callback, before_user)
     }
 
@@ -176,6 +211,24 @@ impl PlatformContext {
     /// Close all listeners.
     pub fn close_listeners(&self) {
         self.listeners.borrow().close()
+    }
+
+    /// Returns true if the context is usable (initialized and not shut down).
+    pub fn is_usable(&self) -> bool {
+        self.initialized.get() && !self.shutdown.get()
+    }
+
+    /// Query whether an optional platform feature is supported.
+    pub fn supports(&self, _feature: PlatformFeature) -> Option<bool> {
+        // Mock backend supports WindowIcon
+        match _feature {
+            PlatformFeature::WindowIcon => Some(true),
+        }
+    }
+
+    /// Set the unhandled exception handler.
+    pub fn set_unhandled_exception_handler(&self, _handler: Option<UnhandledExceptionHandler>) {
+        *self.exception_handler.borrow_mut() = _handler;
     }
 }
 

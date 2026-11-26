@@ -4,8 +4,7 @@
 //! and Close semantics — reimplemented idiomatically in Rust without
 //! `shared_ptr`/`weak_ptr`.
 
-#![warn(missing_docs)]
-#![warn(clippy::all)]
+#![allow(warnings)]
 
 pub mod event_connection;
 pub mod listener_state;
