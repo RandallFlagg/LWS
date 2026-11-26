@@ -1,8 +1,18 @@
 [package]
 name = "lws-win32"
-description = "Win32 backend for LWS."
+description = "Win32 backend for LWS using the `windows` crate FFI."
 
 [dependencies]
 lws-core = { path = "../lws-core" }
 lws-platform = { path = "../lws-platform" }
 lws-event = { path = "../lws-event" }
+windows = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
