@@ -1,6 +1,5 @@
 //! Unit tests for lws-ui NumericEdit (mirrors C++ test_ui_reuse.cpp numeric tests).
 
-use lws_core::result::Result as LwsResult;
 use lws_ui::numeric_edit::{
     NumericEdit, NumericSpec, slider_range_error_pred as slider_range_error, step_numeric_value,
     valid_numeric_spec, valid_numeric_value,

@@ -4,8 +4,11 @@
 
 pub mod canvas;
 pub mod checkbox;
+pub mod combo_box;
 pub mod control;
+pub mod glyph_button;
 pub mod grid_view;
+pub mod image;
 pub mod label;
 pub mod layout;
 pub mod menu;
