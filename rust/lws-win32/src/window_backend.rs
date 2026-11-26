@@ -4,25 +4,35 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use lws_core::enums::BackendId;
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
 use lws_core::window_show_state::WindowShowState;
 use lws_core::window_types::{ClientAreaMetrics, LogicalSize, PixelSize, Point};
 use lws_platform::backend::{Backend, BackendResult, LoopResult, MonitorInfo};
-use lws_platform::platform_context::PlatformContext;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetDC, ReleaseDC};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetWindowRect,
-    GetWindowTextW, PostQuitMessage, RegisterClassW, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
-    CW_USEDEFAULT, MSG, SW_SHOW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_GETMINMAXINFO, WM_SIZE,
-    WS_OVERLAPPEDWINDOW,
+    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
+    DispatchMessageW, GetMessageW, GetWindowRect, GetWindowTextW, MSG, PostQuitMessage,
+    RegisterClassW, SW_SHOW, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,
+    WM_GETMINMAXINFO, WM_QUIT, WM_SIZE, WS_OVERLAPPEDWINDOW,
 };
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Win32 window backend implementation.
 pub struct WindowBackendWin32 {
     hwnd: RefCell<Option<HWND>>,
     context: Option<Rc<lws_platform::platform_context::PlatformContext>>,
+}
+
+impl std::fmt::Debug for WindowBackendWin32 {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowBackendWin32")
+            .field("hwnd", &self.hwnd)
+            .field("context", &"..")
+            .finish()
+    }
 }
 
 impl WindowBackendWin32 {
@@ -84,14 +94,14 @@ impl Backend for WindowBackendWin32 {
             let wndclass = windows::Win32::UI::WindowsAndMessaging::WNDCLASSW {
                 style: CS_HREDRAW | CS_VREDRAW,
                 lpfnWndProc: Some(wndproc),
-                hInstance: hinstance,
+                hInstance: hinstance.into(),
                 lpszClassName: class_name,
                 ..Default::default()
             };
             RegisterClassW(&wndclass);
 
             let hwnd = CreateWindowExW(
-                0,
+                windows::Win32::UI::WindowsAndMessaging::WINDOW_EX_STYLE::default(),
                 class_name,
                 windows::core::PCWSTR::null(),
                 WS_OVERLAPPEDWINDOW,
@@ -105,11 +115,10 @@ impl Backend for WindowBackendWin32 {
                 None,
             );
 
-            if hwnd.is_invalid() {
-                return Err(lws_core::result::Result::Failure);
+            if hwnd.0 == 0 {
+                return Err(LwsError::Failure);
             }
 
-            SW_SHOW;
             let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd, SW_SHOW);
             self.set_hwnd(hwnd);
         }
@@ -152,7 +161,7 @@ impl Backend for WindowBackendWin32 {
     fn get_client_area_metrics(&self) -> BackendResult<ClientAreaMetrics> {
         let hwnd = match self.hwnd() {
             Some(h) => h,
-            None => return Err(lws_core::result::Result::NotCreated),
+            None => return Err(LwsError::NotCreated),
         };
         unsafe {
             let mut rect = RECT::default();
@@ -162,8 +171,9 @@ impl Backend for WindowBackendWin32 {
                 (rect.bottom - rect.top) as i32,
             );
             let hdc = GetDC(hwnd);
-            let _ = hdc;
-            let _ = hdc.map(|h| ReleaseDC(hwnd, h));
+            if !hdc.is_invalid() {
+                let _ = ReleaseDC(hwnd, hdc);
+            }
             Ok(ClientAreaMetrics {
                 logical,
                 pixels: Some(PixelSize::new(logical.x, logical.y)),
@@ -178,7 +188,7 @@ impl Backend for WindowBackendWin32 {
     ) -> BackendResult<()> {
         let hwnd = match self.hwnd() {
             Some(h) => h,
-            None => return Err(lws_core::result::Result::NotCreated),
+            None => return Err(LwsError::NotCreated),
         };
         unsafe {
             let mut rect = RECT::default();
@@ -193,7 +203,6 @@ impl Backend for WindowBackendWin32 {
     }
 
     fn get_monitors(&self, _allow_refresh: bool) -> BackendResult<Vec<MonitorInfo>> {
-        // Simplified — enumerate monitors via EnumDisplayMonitors
         Ok(vec![MonitorInfo {
             name: "\\\\.\\DISPLAY1".to_string(),
             logical_size: LogicalSize::new(1920, 1080),
@@ -225,15 +234,11 @@ impl Drop for WindowBackendWin32 {
 }
 
 /// Opaque typed handle for the Win32 HWND.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hwnd(pub HWND);
 
 impl Hwnd {
-    pub fn from_backend(backend: &dyn Backend) -> Option<Self> {
-        if backend.backend_id() == BackendId::Win32 {
-            // Downcast not possible with trait object — caller must know
-            None
-        } else {
-            None
-        }
+    pub fn from_raw(hwnd: HWND) -> Self {
+        Self(hwnd)
     }
 }

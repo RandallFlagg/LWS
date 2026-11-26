@@ -1,4 +1,5 @@
 [package]
+edition = "2024"
 name = "lws-win32"
 description = "Win32 backend for LWS using the `windows` crate FFI."
 

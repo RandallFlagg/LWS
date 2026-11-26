@@ -1,8 +1,11 @@
 //! Wayland file dialog — xdg_toplevel, portal (xdg-desktop-portal).
 
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Wayland file dialog backend.
+#[derive(Debug)]
 pub struct FileDialogWayland {}
 
 impl FileDialogWayland {

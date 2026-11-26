@@ -19,4 +19,4 @@ pub use notification_icon_group::NotificationIconGroupWin32;
 pub use platform_dispatch::PlatformDispatchWin32;
 pub use text_clipboard::TextClipboardWin32;
 pub use window_backend::{Hwnd, WindowBackendWin32};
-pub use window_extensions::{hwnd_from_backend, WindowExtensionsWin32};
+pub use window_extensions::{WindowExtensionsWin32, hwnd_from_backend};

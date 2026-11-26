@@ -1,27 +1,25 @@
 //! Wayland window backend — wl_surface, xdg_toplevel, commit/attach.
 
 use lws_core::enums::BackendId;
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
 use lws_core::window_show_state::WindowShowState;
 use lws_core::window_types::{ClientAreaMetrics, LogicalSize, PixelSize, Point};
 use lws_platform::backend::{Backend, BackendResult, LoopResult, MonitorInfo};
 
-use wayland_client::{Connection, Dispatch, Display, EventQueue, Proxy};
+use wayland_client::{Connection, EventQueue};
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Wayland window backend implementation.
 pub struct WindowBackendWayland {
-    display: Option<Display>,
-    surface: Option<wayland_client::wl_surface::WlSurface>,
-    toplevel: Option<wayland_client::xdg_toplevel::XdgToplevel>,
-    event_queue: Option<EventQueue>,
+    display: Option<Connection>,
+    event_queue: Option<EventQueue<()>>,
 }
 
 impl WindowBackendWayland {
     pub fn new() -> Self {
         Self {
             display: None,
-            surface: None,
-            toplevel: None,
             event_queue: None,
         }
     }
@@ -30,6 +28,14 @@ impl WindowBackendWayland {
 impl Default for WindowBackendWayland {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl std::fmt::Debug for WindowBackendWayland {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowBackendWayland")
+            .field("display", &self.display.is_some())
+            .finish()
     }
 }
 

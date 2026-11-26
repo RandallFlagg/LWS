@@ -10,23 +10,17 @@ use std::rc::Rc;
 /// portable events to the shared listener state.
 pub struct PlatformDispatchWayland {
     context: Rc<RefCell<PlatformContext>>,
-    event_queue: RefCell<Option<wayland_client::EventQueue>>,
 }
 
 impl PlatformDispatchWayland {
     pub fn new(context: Rc<RefCell<PlatformContext>>) -> Self {
-        Self {
-            context,
-            event_queue: RefCell::new(None),
-        }
+        Self { context }
     }
 
     /// Dispatch one round of Wayland events.
     pub fn dispatch(&self) {
-        if let Some(mut eq) = self.event_queue.borrow_mut().take() {
-            eq.dispatch().ok();
-            self.event_queue.replace(Some(eq));
-        }
+        // Wayland event queue dispatch requires full protocol implementation
+        // with Dispatch trait for each interface. For now, just drain tasks.
         self.context.borrow().process_messages();
     }
 

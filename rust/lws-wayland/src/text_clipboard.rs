@@ -1,8 +1,11 @@
 //! Wayland text clipboard — data device, wl_data_source text.
 
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Wayland text clipboard backend.
+#[derive(Debug)]
 pub struct TextClipboardWayland {}
 
 impl TextClipboardWayland {

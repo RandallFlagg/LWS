@@ -1,8 +1,11 @@
 //! Win32 text clipboard — CF_UNICODETEXT handling.
 
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Win32 text clipboard backend.
+#[derive(Debug)]
 pub struct TextClipboardWin32 {}
 
 impl TextClipboardWin32 {

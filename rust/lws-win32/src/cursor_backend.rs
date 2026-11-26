@@ -1,9 +1,12 @@
 //! Win32 cursor backend — cursor shapes, native HCURSOR.
 
 use lws_core::input::CursorShape;
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Win32 cursor backend.
+#[derive(Debug)]
 pub struct CursorBackendWin32 {}
 
 impl CursorBackendWin32 {

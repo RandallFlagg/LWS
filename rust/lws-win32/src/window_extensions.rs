@@ -1,18 +1,19 @@
 //! Win32 window extensions — typed native handles, DPI awareness.
 
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
 
+type LwsResult<T> = std::result::Result<T, LwsError>;
+
+use crate::window_backend::Hwnd;
 use windows::Win32::Foundation::HWND;
 
-/// Win32 typed native handle for a window.
-pub struct Hwnd(pub HWND);
-
 /// Get the HWND for a window (backend-specific — caller must know it's Win32).
-pub fn hwnd_from_backend(_hwnd: HWND) -> Hwnd {
-    Hwnd(_hwnd)
+pub fn hwnd_from_backend(hwnd: HWND) -> Hwnd {
+    Hwnd(hwnd)
 }
 
 /// Win32 window extensions — DPI, styles, etc.
+#[derive(Debug)]
 pub struct WindowExtensionsWin32 {}
 
 impl WindowExtensionsWin32 {

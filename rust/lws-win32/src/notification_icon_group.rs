@@ -1,8 +1,11 @@
 //! Win32 notification icon group — Shell_NotifyIcon, tray icons.
 
-use lws_core::result::Result as LwsResult;
+use lws_core::result::Result as LwsError;
+
+type LwsResult<T> = std::result::Result<T, LwsError>;
 
 /// Win32 notification icon group backend.
+#[derive(Debug)]
 pub struct NotificationIconGroupWin32 {}
 
 impl NotificationIconGroupWin32 {
