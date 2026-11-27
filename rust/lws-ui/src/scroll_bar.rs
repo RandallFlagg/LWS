@@ -1,0 +1,325 @@
+//! ScrollBar control — a scrollable range indicator with thumb.
+
+use crate::control::{BaseControl, Control};
+use lws_core::event::{AnyEvent, EventResponse, MouseMove};
+use lws_core::input::MouseButton;
+use lws_core::window_types::{LogicalSize, Point};
+
+/// ScrollBar orientation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(u32)]
+pub enum Orientation {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+/// ScrollBar — a scrollable range indicator with a draggable thumb.
+pub struct ScrollBar {
+    pub base: BaseControl,
+    pub orientation: Orientation,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub page_size: i32,
+    pub value: i32,
+    pub on_value_changed: Option<Box<dyn FnMut(i32)>>,
+    thumb_dragging: bool,
+}
+
+impl ScrollBar {
+    pub fn new() -> Self {
+        Self {
+            base: BaseControl::new(16, 200),
+            orientation: Orientation::Vertical,
+            minimum: 0,
+            maximum: 100,
+            page_size: 20,
+            value: 0,
+            on_value_changed: None,
+            thumb_dragging: false,
+        }
+    }
+
+    pub fn set_range(&mut self, minimum: i32, maximum: i32) {
+        if minimum <= maximum {
+            self.minimum = minimum;
+            self.maximum = maximum;
+            if self.value < minimum {
+                self.value = minimum;
+            }
+            if self.value > maximum {
+                self.value = maximum;
+            }
+        }
+    }
+
+    pub fn set_value(&mut self, value: i32) {
+        let clamped = value.clamp(self.minimum, self.maximum);
+        if clamped != self.value {
+            self.value = clamped;
+            if let Some(ref mut f) = self.on_value_changed {
+                f(self.value);
+            }
+        }
+    }
+
+    pub fn value(&self) -> i32 {
+        self.value
+    }
+
+    pub fn set_page_size(&mut self, page_size: i32) {
+        self.page_size = page_size;
+    }
+
+    pub fn on_value_changed<F>(&mut self, f: F)
+    where
+        F: FnMut(i32) + 'static,
+    {
+        self.on_value_changed = Some(Box::new(f));
+    }
+
+    fn thumb_rect(&self) -> (i32, i32, i32, i32) {
+        let range = (self.maximum - self.minimum).max(1);
+        let track_length = if self.orientation == Orientation::Vertical {
+            self.base.height
+        } else {
+            self.base.width
+        };
+        let thumb_length = (track_length * self.page_size / (range + self.page_size)).max(10);
+        let track_available = track_length - thumb_length;
+        let track_position = if range > 0 {
+            ((self.value - self.minimum) * track_available) / range
+        } else {
+            0
+        };
+
+        if self.orientation == Orientation::Vertical {
+            (
+                self.base.x,
+                self.base.y + track_position,
+                self.base.width,
+                thumb_length,
+            )
+        } else {
+            (
+                self.base.x + track_position,
+                self.base.y,
+                thumb_length,
+                self.base.height,
+            )
+        }
+    }
+}
+
+impl Default for ScrollBar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Control for ScrollBar {
+    fn desired_size(&self) -> LogicalSize {
+        if self.orientation == Orientation::Vertical {
+            LogicalSize::new(16, 200)
+        } else {
+            LogicalSize::new(200, 16)
+        }
+    }
+
+    fn min_size(&self) -> LogicalSize {
+        LogicalSize::new(10, 10)
+    }
+
+    fn set_rect(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.base.set_rect(x, y, width, height);
+    }
+
+    fn rect(&self) -> (i32, i32, i32, i32) {
+        self.base.rect()
+    }
+
+    fn handle_event(&mut self, event: &AnyEvent) -> EventResponse {
+        use lws_core::event::MouseButtonEvent;
+        match event {
+            AnyEvent::MouseButton(MouseButtonEvent {
+                button: MouseButton::Left,
+                pressed: true,
+                position: Point { x, y },
+                ..
+            }) => {
+                if !self.base.enabled {
+                    return EventResponse::Unhandled;
+                }
+                let (tx, ty, tw, th) = self.thumb_rect();
+                if *x >= tx && *x < tx + tw && *y >= ty && *y < ty + th {
+                    self.thumb_dragging = true;
+                    return EventResponse::Handled;
+                }
+                // Click on track — jump to that position
+                let (_tx, _ty, tw, th) = self.thumb_rect();
+                if self.orientation == Orientation::Vertical {
+                    let range = (self.maximum - self.minimum).max(1);
+                    let track_available = self.base.height - th;
+                    let click_pos = *y - self.base.y - th / 2;
+                    if track_available > 0 {
+                        let new_val = self.minimum + (click_pos * range) / track_available;
+                        self.set_value(new_val);
+                    }
+                } else {
+                    let range = (self.maximum - self.minimum).max(1);
+                    let track_available = self.base.width - tw;
+                    let click_pos = *x - self.base.x - tw / 2;
+                    if track_available > 0 {
+                        let new_val = self.minimum + (click_pos * range) / track_available;
+                        self.set_value(new_val);
+                    }
+                }
+                EventResponse::Handled
+            }
+            AnyEvent::MouseButton(MouseButtonEvent {
+                button: MouseButton::Left,
+                pressed: false,
+                ..
+            }) => {
+                self.thumb_dragging = false;
+                EventResponse::Handled
+            }
+            AnyEvent::MouseMove(MouseMove {
+                position: Point { x, y },
+                ..
+            }) if self.thumb_dragging => {
+                let (tx, ty, tw, th) = self.thumb_rect();
+                if self.orientation == Orientation::Vertical {
+                    let range = (self.maximum - self.minimum).max(1);
+                    let track_available = self.base.height - th;
+                    let click_pos = *y - self.base.y - th / 2;
+                    if track_available > 0 {
+                        let new_val = self.minimum + (click_pos * range) / track_available;
+                        self.set_value(new_val);
+                    }
+                } else {
+                    let range = (self.maximum - self.minimum).max(1);
+                    let track_available = self.base.width - tw;
+                    let click_pos = *x - self.base.x - tw / 2;
+                    if track_available > 0 {
+                        let new_val = self.minimum + (click_pos * range) / track_available;
+                        self.set_value(new_val);
+                    }
+                }
+                EventResponse::Handled
+            }
+            _ => EventResponse::Unhandled,
+        }
+    }
+
+    fn paint(&self) {
+        // ScrollBar rendering handled by canvas backend
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.base.enabled
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
+        self.base.enabled = enabled;
+    }
+
+    fn is_visible(&self) -> bool {
+        self.base.visible
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.base.visible = visible;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lws_core::event::{MouseButtonEvent, MouseMove};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn scrollbar_default_properties() {
+        let scrollbar = ScrollBar::new();
+        assert_eq!(scrollbar.minimum, 0);
+        assert_eq!(scrollbar.maximum, 100);
+        assert_eq!(scrollbar.value(), 0);
+        assert_eq!(scrollbar.page_size, 20);
+    }
+
+    #[test]
+    fn scrollbar_set_range() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.set_range(0, 200);
+        assert_eq!(scrollbar.minimum, 0);
+        assert_eq!(scrollbar.maximum, 200);
+    }
+
+    #[test]
+    fn scrollbar_set_value() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.set_range(0, 100);
+        scrollbar.set_value(50);
+        assert_eq!(scrollbar.value(), 50);
+
+        // Clamp to range
+        scrollbar.set_value(-10);
+        assert_eq!(scrollbar.value(), 0);
+
+        scrollbar.set_value(150);
+        assert_eq!(scrollbar.value(), 100);
+    }
+
+    #[test]
+    fn scrollbar_on_value_changed_callback() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.set_range(0, 100);
+        let changed = Rc::new(Cell::new(false));
+        let changed_c = Rc::clone(&changed);
+        scrollbar.on_value_changed(move |_| {
+            changed_c.set(true);
+        });
+
+        scrollbar.set_value(42);
+        assert!(changed.get());
+    }
+
+    #[test]
+    fn scrollbar_thumb_rect() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.set_range(0, 100);
+        scrollbar.set_page_size(20);
+        scrollbar.set_rect(0, 0, 16, 200);
+        scrollbar.set_value(50);
+
+        let (tx, ty, tw, th) = scrollbar.thumb_rect();
+        assert_eq!(tx, 0);
+        assert_eq!(tw, 16);
+        assert!(ty >= 0 && ty < 200);
+        assert!(th >= 10 && th <= 200);
+    }
+
+    #[test]
+    fn scrollbar_rect_roundtrip() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.set_rect(10, 20, 16, 200);
+        assert_eq!(scrollbar.rect(), (10, 20, 16, 200));
+    }
+
+    #[test]
+    fn scrollbar_horizontal() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.orientation = Orientation::Horizontal;
+        scrollbar.set_range(0, 100);
+        scrollbar.set_rect(0, 0, 200, 16);
+        scrollbar.set_value(50);
+
+        let (tx, ty, tw, th) = scrollbar.thumb_rect();
+        assert_eq!(ty, 0);
+        assert_eq!(th, 16);
+        assert!(tx >= 0 && tx < 200);
+        assert!(tw >= 10 && tw <= 200);
+    }
+}
