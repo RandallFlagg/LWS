@@ -3,8 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use lws_core::bitmap::WindowIcon;
-use lws_core::enums::{ClientSizeLimits, WindowPlacement};
+use lws_core::bitmap::{Color, WindowIcon};
+use lws_core::enums::{ClientSizeLimits, WindowPlacement, WindowSnappingRole};
 use lws_core::event::{AnyEvent, EventCallback, WindowDestroying};
 use lws_core::input::CursorShape;
 use lws_core::result::Result as LwsError;
@@ -23,11 +23,14 @@ type LwsResult<T> = std::result::Result<T, LwsError>;
 ///
 /// Mutable fields use interior mutability so all methods take &self.
 pub struct Window {
-    context: Rc<RefCell<PlatformContext>>,
+    pub(crate) context: Rc<RefCell<PlatformContext>>,
     created: Cell<bool>,
+    title: RefCell<String>,
     mouse_cursor: RefCell<Option<CursorShape>>,
     mouse_cursor_visible: Cell<bool>,
     window_icon: RefCell<Option<WindowIcon>>,
+    background_color: RefCell<Color>,
+    snapping_role: RefCell<WindowSnappingRole>,
     client_size_limits: RefCell<ClientSizeLimits>,
     placement: RefCell<WindowPlacement>,
 }
@@ -38,9 +41,12 @@ impl Window {
         Self {
             context: Rc::clone(context),
             created: Cell::new(false),
+            title: RefCell::new(String::new()),
             mouse_cursor: RefCell::new(None),
             mouse_cursor_visible: Cell::new(true),
             window_icon: RefCell::new(None),
+            background_color: RefCell::new(Color::new(255, 255, 255, 255)),
+            snapping_role: RefCell::new(WindowSnappingRole::Independent),
             client_size_limits: RefCell::new(ClientSizeLimits::default()),
             placement: RefCell::new(WindowPlacement::default()),
         }
@@ -299,6 +305,54 @@ impl Window {
     /// Get window placement.
     pub fn get_placement(&self) -> WindowPlacement {
         self.placement.borrow().clone()
+    }
+
+    /// Get the platform context.
+    pub fn context(&self) -> Rc<RefCell<PlatformContext>> {
+        Rc::clone(&self.context)
+    }
+
+    /// Set the window title.
+    pub fn set_title(&self, title: &str) -> LwsResult<()> {
+        *self.title.borrow_mut() = title.to_string();
+        Ok(())
+    }
+
+    /// Get the window title.
+    pub fn get_title(&self) -> String {
+        self.title.borrow().clone()
+    }
+
+    /// Set window visibility.
+    pub fn set_visible(&self, visible: bool) -> LwsResult<()> {
+        let state = if visible {
+            WindowShowState::Show
+        } else {
+            WindowShowState::Hide
+        };
+        self.request_show_state(state).map(|_| ())
+    }
+
+    /// Set the window background color.
+    pub fn set_background_color(&self, color: Color) -> LwsResult<()> {
+        *self.background_color.borrow_mut() = color;
+        Ok(())
+    }
+
+    /// Get the window background color.
+    pub fn get_background_color(&self) -> Color {
+        *self.background_color.borrow()
+    }
+
+    /// Set the window snapping role.
+    pub fn set_snapping_role(&self, role: WindowSnappingRole) -> LwsResult<()> {
+        *self.snapping_role.borrow_mut() = role;
+        Ok(())
+    }
+
+    /// Get the window snapping role.
+    pub fn get_snapping_role(&self) -> WindowSnappingRole {
+        *self.snapping_role.borrow()
     }
 }
 

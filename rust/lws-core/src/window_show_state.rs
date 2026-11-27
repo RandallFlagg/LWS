@@ -11,4 +11,6 @@ pub enum WindowShowState {
     Minimized,
     Maximized,
     Fullscreen,
+    Show,
+    Hide,
 }

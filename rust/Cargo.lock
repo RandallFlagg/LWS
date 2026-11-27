@@ -57,10 +57,27 @@ name = "lws-core"
 version = "0.0.0"
 
 [[package]]
+name = "lws-demo"
+version = "0.0.0"
+dependencies = [
+ "lws-core",
+ "lws-platform",
+ "lws-ui",
+]
+
+[[package]]
 name = "lws-event"
 version = "0.0.0"
 dependencies = [
  "lws-core",
+]
+
+[[package]]
+name = "lws-example"
+version = "0.0.0"
+dependencies = [
+ "lws-core",
+ "lws-platform",
 ]
 
 [[package]]

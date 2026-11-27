@@ -7,6 +7,8 @@ members = [
     "lws-win32",
     "lws-wayland",
     "lws-ui",
+    "lws-example",
+    "lws-demo",
 ]
 
 [workspace.package]

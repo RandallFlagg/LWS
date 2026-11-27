@@ -1,0 +1,8 @@
+[package]
+edition = "2024"
+name = "lws-example"
+description = "Hello LWS example — ported from C++ example.cpp"
+
+[dependencies]
+lws-core = { path = "../lws-core" }
+lws-platform = { path = "../lws-platform" }

@@ -226,6 +226,18 @@ impl PlatformContext {
         }
     }
 
+    /// Returns the primary monitor, if any.
+    pub fn get_primary_monitor(&self) -> Option<MonitorInfo> {
+        let backend = self.backend.borrow();
+        let backend = match backend.as_ref() {
+            Some(b) => b,
+            None => return None,
+        };
+        let monitors = backend.get_monitors(false).ok()?;
+        drop(backend);
+        monitors.into_iter().find(|m| m.is_primary)
+    }
+
     /// Set the unhandled exception handler.
     pub fn set_unhandled_exception_handler(&self, _handler: Option<UnhandledExceptionHandler>) {
         *self.exception_handler.borrow_mut() = _handler;
