@@ -13,6 +13,17 @@ pub struct SplitPreview {
     pub side_by_side: bool,
 }
 
+/// Handle to a divider within a SplitPreview, providing access to its parent SplitPanel.
+pub struct DividerHandle<'a> {
+    split_panel: &'a SplitPanel,
+}
+
+impl<'a> DividerHandle<'a> {
+    pub fn parent(&self) -> &SplitPanel {
+        self.split_panel
+    }
+}
+
 impl SplitPreview {
     pub fn new(first: Box<dyn Control>, second: Box<dyn Control>) -> Self {
         let mut split = SplitPanel::new();
@@ -24,6 +35,12 @@ impl SplitPreview {
             base: BaseControl::new(400, 300),
             split,
             side_by_side: true,
+        }
+    }
+
+    pub fn divider(&self, _index: usize) -> DividerHandle<'_> {
+        DividerHandle {
+            split_panel: &self.split,
         }
     }
 

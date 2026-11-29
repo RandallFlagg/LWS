@@ -59,6 +59,13 @@ impl Panel {
         }
     }
 
+    /// Creates a Panel with a single child as content, matching C++ `Panel(std::move(content))`.
+    pub fn with_content(child: Box<dyn Control>) -> Self {
+        let mut panel = Self::new();
+        panel.children.push(child);
+        panel
+    }
+
     pub fn add_child(&mut self, child: Box<dyn Control>) {
         self.children.push(child);
     }
