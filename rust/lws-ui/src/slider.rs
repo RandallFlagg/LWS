@@ -1,7 +1,7 @@
 //! Slider control — value selection along a track.
 
 use crate::canvas::Canvas;
-use crate::control::{BaseControl, Control};
+use crate::control::{BaseControl, Control, EditPhase};
 use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::KeyCode;
@@ -24,6 +24,7 @@ pub struct Slider {
     pub horizontal: bool,
     pub dragging: bool,
     pub on_value_changed: Option<Box<dyn FnMut(f64)>>,
+    pub on_edit: Option<Box<dyn FnMut(f64, EditPhase)>>,
     pub filled: bool,
     pub value_display: SliderValueMode,
     /// Control rect and state.
@@ -45,6 +46,7 @@ impl Slider {
             horizontal: true,
             dragging: false,
             on_value_changed: None,
+            on_edit: None,
             filled: false,
             value_display: SliderValueMode::Editable,
             x: 0,
@@ -75,6 +77,40 @@ impl Slider {
 
     pub fn set_value_display(&mut self, mode: SliderValueMode) {
         self.value_display = mode;
+    }
+
+    /// Sets a callback invoked when the value changes due to user interaction,
+    /// matching C++ `OnEdit(double value, EditPhase)`. The value is clamped 0.0..=1.0 ratio.
+    pub fn on_edit<F>(&mut self, f: F)
+    where
+        F: FnMut(f64, EditPhase) + 'static,
+    {
+        self.on_edit = Some(Box::new(f));
+    }
+
+    /// Sets the value from user interaction, firing both `on_value_changed` and `on_edit`.
+    pub fn set_value_from_user(&mut self, value: f64) {
+        let clamped = value.clamp(self.min, self.max);
+        if clamped != self.value {
+            self.value = clamped;
+            if let Some(ref mut f) = self.on_value_changed {
+                f(self.value);
+            }
+            if let Some(ref mut f) = self.on_edit {
+                let range = (self.max - self.min).max(0.0001);
+                let ratio = ((self.value - self.min) / range).clamp(0.0, 1.0);
+                f(ratio, EditPhase::Preview);
+            }
+        }
+    }
+
+    /// Notifies `on_edit` with `EditPhase::Commit` after a user interaction ends.
+    pub fn commit_edit(&mut self) {
+        if let Some(ref mut f) = self.on_edit {
+            let range = (self.max - self.min).max(0.0001);
+            let ratio = ((self.value - self.min) / range).clamp(0.0, 1.0);
+            f(ratio, EditPhase::Commit);
+        }
     }
 
     pub fn increment(&mut self) {
@@ -172,11 +208,20 @@ impl Control for Slider {
                     };
                     let t =
                         ((track_x - track_start) as f64 / track_size.max(1) as f64).clamp(0.0, 1.0);
-                    self.set_value(self.min + t * (self.max - self.min));
+                    self.set_value_from_user(self.min + t * (self.max - self.min));
                     EventResponse::Handled
                 } else {
                     EventResponse::Unhandled
                 }
+            }
+            AnyEvent::MouseButton(MouseButtonEvent {
+                button: MouseButton::Left,
+                pressed: false,
+                ..
+            }) => {
+                self.dragging = false;
+                self.commit_edit();
+                EventResponse::Handled
             }
             AnyEvent::KeyDown(KeyDown { key, .. }) => self.handle_key(*key),
             AnyEvent::KeyUp(KeyUp { key, .. }) => self.handle_key(*key),

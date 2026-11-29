@@ -1,7 +1,7 @@
 //! FilePicker — a path input with a browse button.
 
 use crate::canvas::Canvas;
-use crate::control::{BaseControl, Control};
+use crate::control::{BaseControl, Control, EditPhase};
 use crate::textbox::TextBox;
 use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
@@ -13,6 +13,7 @@ pub struct FilePicker {
     pub base: BaseControl,
     pub path: TextBox,
     pub on_path_changed: Option<Box<dyn FnMut(String)>>,
+    pub on_edit: Option<Box<dyn FnMut(String, EditPhase)>>,
 }
 
 impl FilePicker {
@@ -21,7 +22,15 @@ impl FilePicker {
             base: BaseControl::new(240, 24),
             path: TextBox::with_text(path),
             on_path_changed: None,
+            on_edit: None,
         }
+    }
+
+    pub fn on_edit<F>(&mut self, f: F)
+    where
+        F: FnMut(String, EditPhase) + 'static,
+    {
+        self.on_edit = Some(Box::new(f));
     }
 
     pub fn set_path(&mut self, path: &str) {
@@ -63,7 +72,10 @@ impl Control for FilePicker {
         if self.path.handle_event(event) == EventResponse::Handled {
             let p = self.path.draft().to_string();
             if let Some(ref mut f) = self.on_path_changed {
-                f(p);
+                f(p.clone());
+            }
+            if let Some(ref mut f) = self.on_edit {
+                f(p, EditPhase::Preview);
             }
             return EventResponse::Handled;
         }

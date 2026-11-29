@@ -303,6 +303,11 @@ impl TextBox {
         self.borderless = borderless;
     }
 
+    /// Sets the placeholder text shown when the draft is empty.
+    pub fn set_placeholder(&mut self, placeholder: &str) {
+        self.placeholder = placeholder.to_string();
+    }
+
     /// Sets the number of visible lines for multiline mode.
     pub fn set_visible_lines(&mut self, lines: i32) {
         self.visible_lines = lines.max(1);

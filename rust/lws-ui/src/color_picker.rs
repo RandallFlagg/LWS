@@ -2,7 +2,7 @@
 
 use crate::canvas::Canvas;
 use crate::color_swatch::ColorSwatch;
-use crate::control::{BaseControl, Control};
+use crate::control::{BaseControl, Control, EditPhase};
 use crate::textbox::TextBox;
 use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
@@ -14,6 +14,7 @@ pub struct ColorPicker {
     pub swatch: ColorSwatch,
     pub text: TextBox,
     pub on_color_changed: Option<Box<dyn FnMut(Color)>>,
+    pub on_edit: Option<Box<dyn FnMut(Color, EditPhase)>>,
 }
 
 impl ColorPicker {
@@ -24,7 +25,15 @@ impl ColorPicker {
             swatch: ColorSwatch::new(color),
             text: TextBox::with_text(&hex),
             on_color_changed: None,
+            on_edit: None,
         }
+    }
+
+    pub fn on_edit<F>(&mut self, f: F)
+    where
+        F: FnMut(Color, EditPhase) + 'static,
+    {
+        self.on_edit = Some(Box::new(f));
     }
 
     pub fn set_color(&mut self, color: Color) {
@@ -89,6 +98,9 @@ impl Control for ColorPicker {
             if let Some(ref mut f) = self.on_color_changed {
                 f(self.swatch.color);
             }
+            if let Some(ref mut f) = self.on_edit {
+                f(self.swatch.color, EditPhase::Preview);
+            }
             return EventResponse::Handled;
         }
         if self.text.handle_event(event) == EventResponse::Handled {
@@ -96,6 +108,9 @@ impl Control for ColorPicker {
                 self.swatch.set_color(color);
                 if let Some(ref mut f) = self.on_color_changed {
                     f(color);
+                }
+                if let Some(ref mut f) = self.on_edit {
+                    f(color, EditPhase::Preview);
                 }
             }
             return EventResponse::Handled;

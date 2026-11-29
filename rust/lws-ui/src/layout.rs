@@ -438,12 +438,41 @@ impl SplitPanel {
         }
     }
 
+    /// Creates a SplitPanel with the given children and orientation, matching
+    /// C++ `SplitPanel(ctrl1, ctrl2, Orientation)`.
+    pub fn with_children(
+        first: Box<dyn Control>,
+        second: Box<dyn Control>,
+        vertical: bool,
+    ) -> Self {
+        Self {
+            base: Panel::new(),
+            first: Some(first),
+            second: Some(second),
+            divider_position: 100,
+            ratio: 0.5,
+            minimum_sizes: (0, 0),
+            vertical,
+            divider_size: 4,
+        }
+    }
+
     pub fn set_first(&mut self, child: Box<dyn Control>) {
         self.first = Some(child);
     }
 
     pub fn set_second(&mut self, child: Box<dyn Control>) {
         self.second = Some(child);
+    }
+
+    /// Returns a reference to the first pane control, matching C++ `First()`.
+    pub fn first(&self) -> Option<&Box<dyn Control>> {
+        self.first.as_ref()
+    }
+
+    /// Returns a reference to the second pane control, matching C++ `Second()`.
+    pub fn second(&self) -> Option<&Box<dyn Control>> {
+        self.second.as_ref()
     }
 
     /// Sets the split ratio (0.0..=1.0) for the first pane's share of available space.

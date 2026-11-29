@@ -6,13 +6,42 @@ use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::window_types::{LogicalSize, Point, Rect};
 
+/// Insets — padding or border thickness on each edge, matching C++ `Insets`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Insets {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Insets {
+    pub fn new(left: i32, top: i32, right: i32, bottom: i32) -> Self {
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    pub fn uniform(value: i32) -> Self {
+        Self {
+            left: value,
+            top: value,
+            right: value,
+            bottom: value,
+        }
+    }
+}
+
 /// Panel — a bordered background container.
 pub struct Panel {
     pub base: BaseControl,
     pub background: Color,
     pub border_color: Color,
-    pub border_thickness: i32,
-    pub padding: i32,
+    pub border: Insets,
+    pub padding: Insets,
     pub paint_background: bool,
     pub children: Vec<Box<dyn Control>>,
 }
@@ -23,8 +52,8 @@ impl Panel {
             base: BaseControl::new(200, 200),
             background: Color::new(255, 255, 255, 255),
             border_color: Color::new(200, 200, 200, 255),
-            border_thickness: 1,
-            padding: 0,
+            border: Insets::uniform(1),
+            padding: Insets::uniform(0),
             paint_background: true,
             children: Vec::new(),
         }
@@ -50,10 +79,19 @@ impl Panel {
 
     pub fn set_border(&mut self, color: Color, thickness: i32) {
         self.border_color = color;
-        self.border_thickness = thickness;
+        self.border = Insets::uniform(thickness);
+    }
+
+    pub fn set_border_insets(&mut self, color: Color, thickness: Insets) {
+        self.border_color = color;
+        self.border = thickness;
     }
 
     pub fn set_padding(&mut self, padding: i32) {
+        self.padding = Insets::uniform(padding);
+    }
+
+    pub fn set_padding_insets(&mut self, padding: Insets) {
         self.padding = padding;
     }
 
@@ -63,15 +101,20 @@ impl Panel {
 
     fn layout_children(&mut self) {
         let (x, y, width, height) = self.base.rect();
-        let inner_x = x + self.border_thickness;
-        let inner_y = y + self.border_thickness;
-        let inner_width = width.saturating_sub(2 * self.border_thickness);
-        let inner_height = height.saturating_sub(2 * self.border_thickness);
+        let inner_x = x + self.border.left;
+        let inner_y = y + self.border.top;
+        let inner_width = width.saturating_sub(self.border.left + self.border.right);
+        let inner_height = height.saturating_sub(self.border.top + self.border.bottom);
 
-        let mut cursor_y = inner_y;
+        let mut cursor_y = inner_y + self.padding.top;
         for child in &mut self.children {
             let desired = child.desired_size();
-            child.set_rect(inner_x, cursor_y, inner_width, desired.y);
+            child.set_rect(
+                inner_x + self.padding.left,
+                cursor_y,
+                inner_width - self.padding.left - self.padding.right,
+                desired.y,
+            );
             cursor_y += desired.y + 4;
         }
     }
@@ -98,10 +141,11 @@ impl Control for Panel {
             total_h -= 4;
         }
 
-        let border = 2 * self.border_thickness;
+        let border_w = self.border.left + self.border.right;
+        let border_h = self.border.top + self.border.bottom;
         LogicalSize::new(
-            total_w.max(self.base.width) + border,
-            total_h.max(self.base.height) + border,
+            total_w.max(self.base.width) + border_w,
+            total_h.max(self.base.height) + border_h,
         )
     }
 
@@ -137,7 +181,8 @@ impl Control for Panel {
                 LogicalSize::new(self.base.width, self.base.height),
             );
             let _ = canvas.fill_rect(rect, self.background);
-            let _ = canvas.draw_rect(rect, self.border_color, self.border_thickness as f64);
+            // Draw border using uniform thickness (Insets.left).
+            let _ = canvas.draw_rect(rect, self.border_color, self.border.left as f64);
         }
         for child in &self.children {
             child.paint(canvas);
@@ -170,7 +215,7 @@ mod tests {
     fn panel_default_properties() {
         let panel = Panel::new();
         assert_eq!(panel.child_count(), 0);
-        assert_eq!(panel.border_thickness, 1);
+        assert_eq!(panel.border.left, 1);
         assert!(panel.base.enabled);
     }
 
@@ -186,15 +231,15 @@ mod tests {
         let mut panel = Panel::new();
         panel.set_background(lws_core::bitmap::Color::new(240, 240, 240, 255));
         panel.set_border(lws_core::bitmap::Color::new(100, 100, 100, 255), 2);
-        assert_eq!(panel.border_thickness, 2);
+        assert_eq!(panel.border.left, 2);
     }
 
     #[test]
     fn panel_set_padding() {
         let mut panel = Panel::new();
-        assert_eq!(panel.padding, 0);
+        assert_eq!(panel.padding.left, 0);
         panel.set_padding(12);
-        assert_eq!(panel.padding, 12);
+        assert_eq!(panel.padding.left, 12);
     }
 
     #[test]
