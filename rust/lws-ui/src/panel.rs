@@ -34,6 +34,12 @@ impl Panel {
         self.children.push(child);
     }
 
+    /// Replaces all children with a single child, matching C++ `Panel::SetContent`.
+    pub fn set_content(&mut self, child: Box<dyn Control>) {
+        self.children.clear();
+        self.children.push(child);
+    }
+
     pub fn child_count(&self) -> usize {
         self.children.len()
     }
@@ -213,5 +219,15 @@ mod tests {
         assert!(panel.paint_background);
         panel.set_paint_background(false);
         assert!(!panel.paint_background);
+    }
+
+    #[test]
+    fn panel_set_content_replaces_children() {
+        let mut panel = Panel::new();
+        panel.add_child(Box::new(crate::label::Label::new("First")));
+        panel.add_child(Box::new(crate::label::Label::new("Second")));
+        assert_eq!(panel.child_count(), 2);
+        panel.set_content(Box::new(crate::label::Label::new("Only")));
+        assert_eq!(panel.child_count(), 1);
     }
 }

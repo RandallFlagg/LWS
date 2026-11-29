@@ -1,7 +1,7 @@
 //! ScrollBar control — a scrollable range indicator with thumb.
 
 use crate::canvas::Canvas;
-use crate::control::{BaseControl, Control};
+use crate::control::{BaseControl, Control, EditPhase};
 use lws_core::event::{AnyEvent, EventResponse, MouseMove};
 use lws_core::input::MouseButton;
 use lws_core::window_types::{LogicalSize, Point};
@@ -24,6 +24,7 @@ pub struct ScrollBar {
     pub page_size: i32,
     pub value: i32,
     pub on_value_changed: Option<Box<dyn FnMut(i32)>>,
+    pub on_edit: Option<Box<dyn FnMut(f64, EditPhase)>>,
     thumb_dragging: bool,
 }
 
@@ -37,6 +38,7 @@ impl ScrollBar {
             page_size: 20,
             value: 0,
             on_value_changed: None,
+            on_edit: None,
             thumb_dragging: false,
         }
     }
@@ -54,6 +56,8 @@ impl ScrollBar {
         }
     }
 
+    /// Sets the value and notifies both `on_value_changed` and `on_edit` callbacks.
+    /// Used for programmatic value changes.
     pub fn set_value(&mut self, value: i32) {
         let clamped = value.clamp(self.minimum, self.maximum);
         if clamped != self.value {
@@ -61,6 +65,32 @@ impl ScrollBar {
             if let Some(ref mut f) = self.on_value_changed {
                 f(self.value);
             }
+        }
+    }
+
+    /// Sets the value from user interaction, firing both `on_value_changed` and `on_edit`.
+    /// The `on_edit` callback receives a 0.0..=1.0 ratio and `EditPhase::Preview`.
+    pub fn set_value_from_user(&mut self, value: i32) {
+        let clamped = value.clamp(self.minimum, self.maximum);
+        if clamped != self.value {
+            self.value = clamped;
+            if let Some(ref mut f) = self.on_value_changed {
+                f(self.value);
+            }
+            if let Some(ref mut f) = self.on_edit {
+                let range = (self.maximum - self.minimum).max(1);
+                let ratio = (self.value - self.minimum) as f64 / range as f64;
+                f(ratio, EditPhase::Preview);
+            }
+        }
+    }
+
+    /// Notifies `on_edit` with `EditPhase::Commit` after a user interaction ends.
+    pub fn commit_edit(&mut self) {
+        if let Some(ref mut f) = self.on_edit {
+            let range = (self.maximum - self.minimum).max(1);
+            let ratio = (self.value - self.minimum) as f64 / range as f64;
+            f(ratio, EditPhase::Commit);
         }
     }
 
@@ -88,6 +118,15 @@ impl ScrollBar {
         F: FnMut(i32) + 'static,
     {
         self.on_value_changed = Some(Box::new(f));
+    }
+
+    /// Sets a callback invoked when the value changes due to user interaction,
+    /// matching C++ `OnEdit(double value, EditPhase)`. The value is a 0.0..=1.0 ratio.
+    pub fn on_edit<F>(&mut self, f: F)
+    where
+        F: FnMut(f64, EditPhase) + 'static,
+    {
+        self.on_edit = Some(Box::new(f));
     }
 
     fn thumb_rect(&self) -> (i32, i32, i32, i32) {
@@ -175,7 +214,7 @@ impl Control for ScrollBar {
                     let click_pos = *y - self.base.y - th / 2;
                     if track_available > 0 {
                         let new_val = self.minimum + (click_pos * range) / track_available;
-                        self.set_value(new_val);
+                        self.set_value_from_user(new_val);
                     }
                 } else {
                     let range = (self.maximum - self.minimum).max(1);
@@ -183,7 +222,7 @@ impl Control for ScrollBar {
                     let click_pos = *x - self.base.x - tw / 2;
                     if track_available > 0 {
                         let new_val = self.minimum + (click_pos * range) / track_available;
-                        self.set_value(new_val);
+                        self.set_value_from_user(new_val);
                     }
                 }
                 EventResponse::Handled
@@ -194,6 +233,7 @@ impl Control for ScrollBar {
                 ..
             }) => {
                 self.thumb_dragging = false;
+                self.commit_edit();
                 EventResponse::Handled
             }
             AnyEvent::MouseMove(MouseMove {
@@ -207,7 +247,7 @@ impl Control for ScrollBar {
                     let click_pos = *y - self.base.y - th / 2;
                     if track_available > 0 {
                         let new_val = self.minimum + (click_pos * range) / track_available;
-                        self.set_value(new_val);
+                        self.set_value_from_user(new_val);
                     }
                 } else {
                     let range = (self.maximum - self.minimum).max(1);
@@ -215,7 +255,7 @@ impl Control for ScrollBar {
                     let click_pos = *x - self.base.x - tw / 2;
                     if track_available > 0 {
                         let new_val = self.minimum + (click_pos * range) / track_available;
-                        self.set_value(new_val);
+                        self.set_value_from_user(new_val);
                     }
                 }
                 EventResponse::Handled
@@ -311,6 +351,27 @@ mod tests {
 
         scrollbar.set_value(42);
         assert!(changed.get());
+    }
+
+    #[test]
+    fn scrollbar_on_edit_callback() {
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.set_range(0, 100);
+        let edited = Rc::new(Cell::new((0.0, 0)));
+        let edited_c = Rc::clone(&edited);
+        scrollbar.on_edit(move |ratio, phase| {
+            edited_c.set((ratio, phase as i32));
+        });
+
+        scrollbar.set_value_from_user(50);
+        let (ratio, phase) = edited.get();
+        assert!((ratio - 0.5).abs() < 0.001);
+        assert_eq!(phase, EditPhase::Preview as i32);
+
+        scrollbar.commit_edit();
+        let (ratio, phase) = edited.get();
+        assert!((ratio - 0.5).abs() < 0.001);
+        assert_eq!(phase, EditPhase::Commit as i32);
     }
 
     #[test]
