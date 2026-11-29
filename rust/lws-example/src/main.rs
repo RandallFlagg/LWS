@@ -6,12 +6,14 @@
 //! Uses the real platform backend (Win32 on Windows, Wayland on Linux)
 //! instead of a test double, so the window actually appears on screen.
 
+use lws_core::bitmap::Color;
 use lws_core::enums::WindowStyle;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::window_types::LogicalSize;
 use lws_platform::backend::Backend;
 use lws_platform::platform_context::PlatformContext;
 use lws_platform::window::Window;
+use lws_ui::canvas::{Canvas, RasterCanvas};
 use std::rc::Rc;
 
 fn create_backend() -> Box<dyn Backend> {
@@ -74,6 +76,19 @@ fn main() {
 
     // Match C++ config.clientSize = {800, 600}
     let _ = window.request_placement(None, Some(LogicalSize::new(800, 600)));
+
+    // Present initial bitmap with background color. The Wayland backend needs
+    // explicit presentation to map the surface; the C++ backend does this
+    // internally via backgroundColor.
+    let metrics = window.get_client_area_metrics().expect("client area");
+    let w = metrics.pixels.map_or(800, |p| p.x).max(1);
+    let h = metrics.pixels.map_or(600, |p| p.y).max(1);
+    let canvas = RasterCanvas::new(w, h);
+    let red = Color::new(255, 0, 0, 255);
+    let _ = canvas.clear(red);
+    if let Some(bmp) = canvas.frame_bitmap() {
+        let _ = window.present_bitmap(&bmp.data, bmp.width, bmp.height, bmp.stride);
+    }
 
     // Run message loop until quit
     loop {
