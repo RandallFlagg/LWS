@@ -8,6 +8,7 @@
 
 use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
+use lws_core::window_types::LogicalSize;
 use lws_platform::backend::Backend;
 use lws_platform::platform_context::PlatformContext;
 use lws_platform::window::Window;
@@ -55,6 +56,9 @@ fn main() {
         eprintln!("Failed to create window");
         return;
     }
+
+    // Match C++ config.clientSize = {800, 600}
+    let _ = window.request_placement(None, Some(LogicalSize::new(800, 600)));
 
     // Present a red bitmap (matching C++ backgroundColor = Red) so pixels
     // actually appear on the Wayland window.
