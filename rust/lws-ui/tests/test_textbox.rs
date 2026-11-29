@@ -4,6 +4,7 @@
 
 use lws_core::input::KeyCode;
 use lws_core::result::Result as LwsResult;
+use lws_ui::canvas::FontRole;
 use lws_ui::textbox::{EditPhase, InputFilters, TextBox, TextEditOrigin};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -275,4 +276,14 @@ fn textbox_handle_text_input() {
         lws_core::event::EventResponse::Unhandled
     );
     assert_eq!(text.draft(), "hello");
+}
+
+#[test]
+fn textbox_font_role() {
+    let mut text = TextBox::new();
+    assert_eq!(text.font_role, FontRole::Body);
+    text.set_font_role(FontRole::Small);
+    assert_eq!(text.font_role, FontRole::Small);
+    text.set_font_role(FontRole::Heading);
+    assert_eq!(text.font_role, FontRole::Heading);
 }

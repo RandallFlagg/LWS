@@ -66,6 +66,17 @@ pub struct MenuBar {
 }
 
 impl MenuBar {
+    /// Creates a MenuBar with the given items.
+    pub fn with_items(items: Vec<MenuItem>) -> Self {
+        Self {
+            base: BaseControl::new(items.len() as i32 * 100 + 40, 24),
+            items,
+            hovered: None,
+            item_width: 100,
+            open_submenu: None,
+        }
+    }
+
     pub fn new() -> Self {
         Self {
             base: BaseControl::new(400, 24),
@@ -78,6 +89,11 @@ impl MenuBar {
 
     pub fn add_item(&mut self, item: MenuItem) {
         self.items.push(item);
+    }
+
+    /// Replaces all menu items with the given items.
+    pub fn set_items(&mut self, items: Vec<MenuItem>) {
+        self.items = items;
     }
 
     pub fn add_menu(&mut self, title: &str) -> &mut Vec<MenuItem> {
@@ -280,5 +296,20 @@ mod tests {
         let sep = MenuItem::separator();
         assert!(sep.separator);
         assert!(!sep.enabled);
+    }
+
+    #[test]
+    fn menu_bar_with_items() {
+        let bar = MenuBar::with_items(vec![MenuItem::new("File"), MenuItem::new("Edit")]);
+        assert_eq!(bar.item_count(), 2);
+    }
+
+    #[test]
+    fn menu_bar_set_items() {
+        let mut bar = MenuBar::new();
+        bar.add_item(MenuItem::new("File"));
+        assert_eq!(bar.item_count(), 1);
+        bar.set_items(vec![MenuItem::new("View"), MenuItem::new("Help")]);
+        assert_eq!(bar.item_count(), 2);
     }
 }

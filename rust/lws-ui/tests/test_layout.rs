@@ -114,6 +114,19 @@ fn split_panel_set_divider_size() {
     assert_eq!(split.divider_size, 10);
 }
 
+#[test]
+fn split_panel_reset() {
+    let mut split = SplitPanel::new();
+    split.set_ratio(0.8);
+    split.set_minimum_sizes(200, 150);
+    split.set_divider_size(12);
+    split.reset();
+    assert_eq!(split.ratio, 0.5);
+    assert_eq!(split.divider_position, 100);
+    assert_eq!(split.minimum_sizes, (0, 0));
+    assert_eq!(split.divider_size, 4);
+}
+
 use lws_ui::control::Button;
 
 #[test]

@@ -13,6 +13,7 @@ pub struct Panel {
     pub border_color: Color,
     pub border_thickness: i32,
     pub padding: i32,
+    pub paint_background: bool,
     pub children: Vec<Box<dyn Control>>,
 }
 
@@ -24,6 +25,7 @@ impl Panel {
             border_color: Color::new(200, 200, 200, 255),
             border_thickness: 1,
             padding: 0,
+            paint_background: true,
             children: Vec::new(),
         }
     }
@@ -47,6 +49,10 @@ impl Panel {
 
     pub fn set_padding(&mut self, padding: i32) {
         self.padding = padding;
+    }
+
+    pub fn set_paint_background(&mut self, paint_background: bool) {
+        self.paint_background = paint_background;
     }
 
     fn layout_children(&mut self) {
@@ -119,12 +125,14 @@ impl Control for Panel {
         if !self.base.visible {
             return;
         }
-        let rect = Rect::new(
-            Point::new(self.base.x, self.base.y),
-            LogicalSize::new(self.base.width, self.base.height),
-        );
-        let _ = canvas.fill_rect(rect, self.background);
-        let _ = canvas.draw_rect(rect, self.border_color, self.border_thickness as f64);
+        if self.paint_background {
+            let rect = Rect::new(
+                Point::new(self.base.x, self.base.y),
+                LogicalSize::new(self.base.width, self.base.height),
+            );
+            let _ = canvas.fill_rect(rect, self.background);
+            let _ = canvas.draw_rect(rect, self.border_color, self.border_thickness as f64);
+        }
         for child in &self.children {
             child.paint(canvas);
         }
@@ -197,5 +205,13 @@ mod tests {
 
         let result = panel.handle_event(&AnyEvent::Paint(Paint));
         assert_eq!(result, EventResponse::Unhandled);
+    }
+
+    #[test]
+    fn panel_set_paint_background() {
+        let mut panel = Panel::new();
+        assert!(panel.paint_background);
+        panel.set_paint_background(false);
+        assert!(!panel.paint_background);
     }
 }

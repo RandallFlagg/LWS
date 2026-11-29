@@ -461,6 +461,14 @@ impl SplitPanel {
         self.divider_size = size;
     }
 
+    /// Resets the split ratio to the default (0.5).
+    pub fn reset(&mut self) {
+        self.ratio = 0.5;
+        self.divider_position = 100;
+        self.minimum_sizes = (0, 0);
+        self.divider_size = 4;
+    }
+
     pub fn set_rect(&mut self, x: i32, y: i32, width: i32, height: i32) {
         self.base.set_rect(x, y, width, height);
         self.layout();

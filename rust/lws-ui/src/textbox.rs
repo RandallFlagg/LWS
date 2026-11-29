@@ -1,7 +1,7 @@
 //! TextBox control — single-line and multiline text editing with
 //! normalization, transactional edit phases, input filters, and validation.
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, FontRole};
 use crate::control::{BaseControl, Control};
 use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
@@ -139,6 +139,8 @@ pub struct TextBox {
     pub borderless: bool,
     /// Number of visible lines for multiline mode.
     pub visible_lines: i32,
+    /// Font role used when rendering text.
+    pub font_role: FontRole,
     pub on_text_changed: Option<Box<dyn FnMut(&str)>>,
     pub on_edit: Option<Box<dyn FnMut(&str, EditPhase)>>,
     /// Called when an input filter rejects a draft.
@@ -170,6 +172,7 @@ impl TextBox {
             input_error: false,
             borderless: false,
             visible_lines: 1,
+            font_role: FontRole::Body,
             on_text_changed: None,
             on_edit: None,
             on_input_rejected: None,
@@ -303,6 +306,11 @@ impl TextBox {
     /// Sets the number of visible lines for multiline mode.
     pub fn set_visible_lines(&mut self, lines: i32) {
         self.visible_lines = lines.max(1);
+    }
+
+    /// Sets the font role used when rendering text.
+    pub fn set_font_role(&mut self, role: FontRole) {
+        self.font_role = role;
     }
 
     /// Sets an input mask (e.g. "0000-00-00", "00:00", "(000) 000-0000").
