@@ -38,6 +38,7 @@ use lws_ui::{
     panel::Panel,
     radio_group::{Choice, RadioGroup},
     scroll_bar::ScrollBar,
+    scroll_view::ScrollView,
     slider::Slider,
     tree_view::TreeView,
 };
@@ -867,6 +868,12 @@ impl App {
         readonly.set_read_only(true);
         text_card.add_child(Box::new(readonly));
 
+        // TextBox borderless
+        let mut borderless =
+            TextBox::with_text("Editable text without the usual field surface or frame.");
+        borderless.set_borderless(true);
+        text_card.add_child(Box::new(borderless));
+
         // CheckBox enabled
         let state_e = Rc::clone(&self.state);
         let ev_e = Rc::clone(&self.events);
@@ -884,6 +891,9 @@ impl App {
                 }
                 refresh_hosts(&hosts);
                 (*ev.borrow()).set_text("Enabled state changed");
+            });
+            enabled_box.set_context_menu_provider(move || {
+                vec![lws_ui::menu::MenuItem::new(1, "Reset enabled")]
             });
         }
         text_card.add_child(Box::new(enabled_box));
@@ -943,6 +953,7 @@ impl App {
         let ev_rb = Rc::clone(&self.events);
         let hosts_rb = self.hosts.clone();
         let mut reset_btn = lws_ui::control::Button::new("Reset values");
+        reset_btn.focus_loss_phase = lws_ui::control::EditPhase::Cancel;
         reset_btn.on_click(move || {
             state_rb.borrow_mut().title = "A connected showcase".to_string();
             state_rb.borrow_mut().scene = "Circles".to_string();
@@ -1145,6 +1156,28 @@ impl App {
 
         num_card.set_rect(0, 0, 560, 340);
         controls_stack.add_child(Box::new(num_card));
+
+        // ScrollView with overlay scrollbar
+        let mut scroll_view_card = Panel::new();
+        scroll_view_card.set_background(Color::new(245, 245, 245, 255));
+        scroll_view_card.set_border(Color::new(200, 200, 200, 255), 1);
+        let sv_lbl = Label::new("ScrollView / Overlay scrollbar");
+        scroll_view_card.add_child(Box::new(sv_lbl));
+
+        let mut scroll_view = ScrollView::new();
+        scroll_view.overlay_scroll_bar = true;
+        let mut inner_stack = lws_ui::stack_panel::StackPanel::new();
+        inner_stack.direction = lws_ui::stack_panel::StackDirection::Vertical;
+        inner_stack.spacing = 4;
+        for i in 1..=16 {
+            let row = Label::new(&format!("Nested scroll row {}", i));
+            inner_stack.add_child(Box::new(row));
+        }
+        scroll_view.set_content(Box::new(inner_stack));
+        scroll_view_card.add_child(Box::new(scroll_view));
+
+        scroll_view_card.set_rect(0, 0, 560, 180);
+        controls_stack.add_child(Box::new(scroll_view_card));
 
         // --- Section 05: Color and files ---
         let mut color_card = Panel::new();
