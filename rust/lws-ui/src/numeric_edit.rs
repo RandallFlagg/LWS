@@ -1,11 +1,14 @@
 //! NumericEdit — a TextBox wrapper with typed numeric draft/value separation,
 //! min/max/step validation, and saturation stepping (mirrors C++ NumericEdit).
 
+use crate::canvas::Canvas;
+use crate::control::{BaseControl, Control};
+use crate::textbox::{EditPhase, TextBox};
+use lws_core::event::{AnyEvent, EventResponse};
+use lws_core::window_types::{LogicalSize, Point, Rect};
 use std::fmt::Display;
 use std::marker::PhantomData;
 use std::str::FromStr;
-
-use crate::textbox::{EditPhase, TextBox};
 
 /// Numeric specification: inclusive min, inclusive max, and step granularity.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -40,7 +43,7 @@ impl IsFinite for i64 {
 
 impl IsFinite for f64 {
     fn is_finite(&self) -> bool {
-        self.is_finite()
+        f64::is_finite(*self)
     }
 }
 
@@ -57,9 +60,43 @@ pub fn valid_numeric_value<T: PartialOrd>(value: T, spec: &NumericSpec<T>) -> bo
     value >= spec.minimum && value <= spec.maximum
 }
 
-/// Returns true if the spec has an invalid range (step zero or min >= max).
-pub fn slider_range_error_pred<T: Default + PartialOrd>(spec: &NumericSpec<T>) -> bool {
-    spec.step == T::default() || spec.minimum >= spec.maximum
+/// Returns true if the spec cannot be presented as a slider (mirrors C++
+/// `SliderRangeError`): inverted bounds, or a span/step too wide for exact
+/// slider arithmetic.
+pub trait SliderRange {
+    fn slider_range_error(&self) -> bool;
+}
+
+const EXACT_SLIDER_BOUND: i128 = 9_007_199_254_740_991;
+
+impl SliderRange for NumericSpec<i64> {
+    fn slider_range_error(&self) -> bool {
+        if self.minimum >= self.maximum {
+            return true;
+        }
+        let min = self.minimum as i128;
+        let max = self.maximum as i128;
+        let span = max - min;
+        min < -EXACT_SLIDER_BOUND || max > EXACT_SLIDER_BOUND || span > EXACT_SLIDER_BOUND
+    }
+}
+
+impl SliderRange for NumericSpec<f64> {
+    fn slider_range_error(&self) -> bool {
+        if !(self.minimum < self.maximum) {
+            return true;
+        }
+        let span = self.maximum - self.minimum;
+        !span.is_finite() || !(span / self.step).is_finite()
+    }
+}
+
+/// Returns true if the spec has an invalid slider range.
+pub fn slider_range_error_pred<T>(spec: &NumericSpec<T>) -> bool
+where
+    NumericSpec<T>: SliderRange,
+{
+    spec.slider_range_error()
 }
 
 /// Steps a value by `direction * step * count`, saturating at min/max.
@@ -167,18 +204,39 @@ pub struct NumericEdit<T> {
     value: T,
     text: TextBox,
     _marker: PhantomData<T>,
+    /// Control rect and state.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub enabled: bool,
+    pub visible: bool,
 }
 
 impl<T> NumericEdit<T> {
     pub fn new(spec: NumericSpec<T>) -> Self
     where
-        T: Default,
+        T: Default + Copy + PartialOrd + Display,
     {
+        // C++ clamps the initial value into the spec's range.
+        let mut value = T::default();
+        if value < spec.minimum {
+            value = spec.minimum;
+        }
+        if value > spec.maximum {
+            value = spec.maximum;
+        }
         Self {
             spec,
-            value: T::default(),
-            text: TextBox::new(),
+            value,
+            text: TextBox::with_text(&value.to_string()),
             _marker: PhantomData,
+            x: 0,
+            y: 0,
+            width: 120,
+            height: 24,
+            enabled: true,
+            visible: true,
         }
     }
 
@@ -264,5 +322,53 @@ impl Default for NumericEdit<i64> {
 impl Default for NumericEdit<f64> {
     fn default() -> Self {
         Self::new(NumericSpec::default())
+    }
+}
+
+impl<T> Control for NumericEdit<T> {
+    fn desired_size(&self) -> LogicalSize {
+        LogicalSize::new(self.width, self.height)
+    }
+
+    fn min_size(&self) -> LogicalSize {
+        LogicalSize::new(80, 20)
+    }
+
+    fn set_rect(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.x = x;
+        self.y = y;
+        self.width = width;
+        self.height = height;
+        self.text.set_rect(x, y, width, height);
+    }
+
+    fn rect(&self) -> (i32, i32, i32, i32) {
+        (self.x, self.y, self.width, self.height)
+    }
+
+    fn handle_event(&mut self, event: &AnyEvent) -> EventResponse {
+        self.text.handle_event(event)
+    }
+
+    fn paint(&self, canvas: &dyn Canvas) {
+        self.text.paint(canvas);
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        self.text.set_enabled(enabled);
+    }
+
+    fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+        self.text.set_visible(visible);
     }
 }

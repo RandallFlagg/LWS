@@ -1,5 +1,6 @@
 //! GlyphButton control — a button displaying a glyph icon.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::MouseButton;
@@ -18,6 +19,7 @@ pub enum Glyph {
 pub struct GlyphButton {
     pub base: BaseControl,
     pub glyph: Glyph,
+    pub tooltip: Option<String>,
     pub on_click: Option<Box<dyn FnMut()>>,
 }
 
@@ -26,8 +28,13 @@ impl GlyphButton {
         Self {
             base: BaseControl::new(24, 24),
             glyph,
+            tooltip: None,
             on_click: None,
         }
+    }
+
+    pub fn set_tooltip(&mut self, tooltip: &str) {
+        self.tooltip = Some(tooltip.to_string());
     }
 
     pub fn on_click<F>(&mut self, f: F)
@@ -82,8 +89,74 @@ impl Control for GlyphButton {
         }
     }
 
-    fn paint(&self) {
-        // GlyphButton rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.base.visible {
+            return;
+        }
+        let rect = lws_core::window_types::Rect::new(
+            lws_core::window_types::Point::new(self.base.x, self.base.y),
+            lws_core::window_types::LogicalSize::new(self.base.width, self.base.height),
+        );
+        let bg = lws_core::bitmap::Color::new(240, 240, 240, 255);
+        let border = lws_core::bitmap::Color::new(128, 128, 128, 255);
+        let icon_color = lws_core::bitmap::Color::new(0, 0, 0, 255);
+        let _ = canvas.fill_rect(rect, bg);
+        let _ = canvas.draw_rect(rect, border, 1.0);
+        let cx = self.base.x + self.base.width / 2;
+        let cy = self.base.y + self.base.height / 2;
+        let size = (self.base.width.min(self.base.height) / 2).max(4);
+        match self.glyph {
+            Glyph::ChevronUp => {
+                let _ = canvas.fill_rect(
+                    lws_core::window_types::Rect::new(
+                        lws_core::window_types::Point::new(cx - size / 2, cy - size / 2),
+                        lws_core::window_types::LogicalSize::new(size, size),
+                    ),
+                    icon_color,
+                );
+            }
+            Glyph::ChevronDown => {
+                let _ = canvas.fill_rect(
+                    lws_core::window_types::Rect::new(
+                        lws_core::window_types::Point::new(cx - size / 2, cy - size / 2),
+                        lws_core::window_types::LogicalSize::new(size, size),
+                    ),
+                    icon_color,
+                );
+            }
+            Glyph::DoubleChevronUp => {
+                let _ = canvas.fill_rect(
+                    lws_core::window_types::Rect::new(
+                        lws_core::window_types::Point::new(cx - size, cy - size / 2),
+                        lws_core::window_types::LogicalSize::new(size, size),
+                    ),
+                    icon_color,
+                );
+                let _ = canvas.fill_rect(
+                    lws_core::window_types::Rect::new(
+                        lws_core::window_types::Point::new(cx, cy - size / 2),
+                        lws_core::window_types::LogicalSize::new(size, size),
+                    ),
+                    icon_color,
+                );
+            }
+            Glyph::DoubleChevronDown => {
+                let _ = canvas.fill_rect(
+                    lws_core::window_types::Rect::new(
+                        lws_core::window_types::Point::new(cx - size, cy - size / 2),
+                        lws_core::window_types::LogicalSize::new(size, size),
+                    ),
+                    icon_color,
+                );
+                let _ = canvas.fill_rect(
+                    lws_core::window_types::Rect::new(
+                        lws_core::window_types::Point::new(cx, cy - size / 2),
+                        lws_core::window_types::LogicalSize::new(size, size),
+                    ),
+                    icon_color,
+                );
+            }
+        }
     }
 
     fn is_enabled(&self) -> bool {

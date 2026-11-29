@@ -1,7 +1,11 @@
 //! GridView — typed editable tables, virtual scrolling, sorting, pinned columns.
 
+use crate::canvas::Canvas;
+use crate::control::{BaseControl, Control};
+use lws_core::bitmap::Color;
+use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::result::Result as LwsResult;
-use lws_core::window_types::LogicalSize;
+use lws_core::window_types::{LogicalSize, Point, Rect};
 
 /// A cell in the grid.
 pub struct Cell {
@@ -68,6 +72,13 @@ pub struct GridView {
     pub cell_editing: Option<(usize, usize)>,
     pub edit_buffer: String,
     pub on_cell_changed: Option<Box<dyn FnMut(usize, usize, &str)>>,
+    /// Control rect and state.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub enabled: bool,
+    pub visible: bool,
 }
 
 impl GridView {
@@ -84,6 +95,12 @@ impl GridView {
             cell_editing: None,
             edit_buffer: String::new(),
             on_cell_changed: None,
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 200,
+            enabled: true,
+            visible: true,
         }
     }
 
@@ -184,6 +201,110 @@ impl GridView {
         let total_width: i32 = self.columns.iter().map(|c| c.width).sum();
         let row_count = self.rows.len() as i32;
         LogicalSize::new(total_width, row_count * 24)
+    }
+}
+
+impl Control for GridView {
+    fn desired_size(&self) -> LogicalSize {
+        LogicalSize::new(self.width, self.height)
+    }
+
+    fn min_size(&self) -> LogicalSize {
+        LogicalSize::new(80, 60)
+    }
+
+    fn set_rect(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.x = x;
+        self.y = y;
+        self.width = width;
+        self.height = height;
+    }
+
+    fn rect(&self) -> (i32, i32, i32, i32) {
+        (self.x, self.y, self.width, self.height)
+    }
+
+    fn handle_event(&mut self, _event: &AnyEvent) -> EventResponse {
+        EventResponse::Unhandled
+    }
+
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.visible {
+            return;
+        }
+        let header_height = 24;
+        let row_height = 20;
+        let header_bg = Color::new(230, 230, 230, 255);
+        let header_border = Color::new(160, 160, 160, 255);
+        let row_border = Color::new(200, 200, 200, 255);
+        let text_color = Color::new(0, 0, 0, 255);
+        let selection_color = Color::new(0, 120, 215, 255);
+
+        // Header row
+        let mut cx = self.x;
+        for column in &self.columns {
+            let rect = Rect::new(
+                Point::new(cx, self.y),
+                LogicalSize::new(column.width, header_height),
+            );
+            let _ = canvas.fill_rect(rect, header_bg);
+            let _ = canvas.draw_rect(rect, header_border, 1.0);
+            let _ = canvas.draw_text(
+                &column.header,
+                Point::new(cx + 4, self.y + 6),
+                text_color,
+                11.0,
+            );
+            cx += column.width;
+        }
+
+        // Bottom border of header
+        let header_bottom = Rect::new(
+            Point::new(self.x, self.y + header_height),
+            LogicalSize::new(self.width, 1),
+        );
+        let _ = canvas.fill_rect(header_bottom, header_border);
+
+        // Data rows
+        let mut ry = self.y + header_height;
+        for (ri, row) in self.rows.iter().enumerate() {
+            let selected = self.selected_rows.contains(&ri);
+            let mut cx = self.x;
+            for (ci, cell) in row.cells.iter().enumerate() {
+                let rect = Rect::new(
+                    Point::new(cx, ry),
+                    LogicalSize::new(self.columns.get(ci).map_or(100, |c| c.width), row_height),
+                );
+                if selected {
+                    let _ = canvas.fill_rect(rect, selection_color);
+                }
+                let _ = canvas.draw_rect(rect, row_border, 1.0);
+                let display = if self.cell_editing == Some((ri, ci)) {
+                    self.edit_buffer.as_str()
+                } else {
+                    cell.value.as_str()
+                };
+                let _ = canvas.draw_text(display, Point::new(cx + 4, ry + 4), text_color, 11.0);
+                cx += self.columns.get(ci).map_or(100, |c| c.width);
+            }
+            ry += row_height;
+        }
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+
+    fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
     }
 }
 

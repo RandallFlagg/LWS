@@ -1,50 +1,33 @@
 //! Image control — displays a bitmap at a fixed size.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
+use lws_core::bitmap::{BitmapBuffer, Color};
 use lws_core::event::{AnyEvent, EventResponse};
-use lws_core::window_types::LogicalSize;
+use lws_core::window_types::{LogicalSize, Point, Rect};
 
-/// Image — displays a bitmap at a configurable size.
+/// Image — displays bitmap pixel data at a configurable size.
 pub struct Image {
     pub base: BaseControl,
-    pub size: i32,
-    pub has_bitmap: bool,
+    pub bitmap: Option<BitmapBuffer>,
 }
 
 impl Image {
     pub fn new() -> Self {
         Self {
             base: BaseControl::new(32, 32),
-            size: 32,
-            has_bitmap: false,
+            bitmap: None,
         }
     }
 
-    pub fn set_bitmap(&mut self, has_bitmap: bool) {
-        self.has_bitmap = has_bitmap;
-        if has_bitmap {
-            self.base.width = self.size;
-            self.base.height = self.size;
-        } else {
-            self.base.width = 0;
-            self.base.height = 0;
-        }
+    pub fn set_bitmap(&mut self, bitmap: BitmapBuffer) {
+        self.base.width = bitmap.width as i32;
+        self.base.height = bitmap.height as i32;
+        self.bitmap = Some(bitmap);
     }
 
-    pub fn set_size(&mut self, size: i32) {
-        self.size = size;
-        if self.has_bitmap {
-            self.base.width = size;
-            self.base.height = size;
-        }
-    }
-
-    pub fn size(&self) -> i32 {
-        self.size
-    }
-
-    pub fn has_bitmap(&self) -> bool {
-        self.has_bitmap
+    pub fn bitmap(&self) -> Option<&BitmapBuffer> {
+        self.bitmap.as_ref()
     }
 }
 
@@ -56,8 +39,8 @@ impl Default for Image {
 
 impl Control for Image {
     fn desired_size(&self) -> LogicalSize {
-        if self.has_bitmap {
-            LogicalSize::new(self.size, self.size)
+        if let Some(ref b) = self.bitmap {
+            LogicalSize::new(b.width as i32, b.height as i32)
         } else {
             LogicalSize::new(0, 0)
         }
@@ -79,8 +62,42 @@ impl Control for Image {
         EventResponse::Unhandled
     }
 
-    fn paint(&self) {
-        // Image rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.base.visible {
+            return;
+        }
+        let rect = Rect::new(
+            Point::new(self.base.x, self.base.y),
+            LogicalSize::new(self.base.width, self.base.height),
+        );
+        let bg = Color::new(240, 240, 240, 255);
+        let border = Color::new(128, 128, 128, 255);
+        let _ = canvas.fill_rect(rect, bg);
+        let _ = canvas.draw_rect(rect, border, 1.0);
+        if let Some(ref bmp) = self.bitmap {
+            let w = bmp.width as i32;
+            let h = bmp.height as i32;
+            let stride = bmp.stride as usize;
+            let cx = self.base.x;
+            let cy = self.base.y;
+            for dy in 0..h {
+                for dx in 0..w {
+                    let offset = (dy as usize) * stride + (dx as usize) * 4;
+                    if offset + 3 < bmp.data.len() {
+                        let r = bmp.data[offset + 2]; // BMP stores BGR, convert to RGB
+                        let g = bmp.data[offset + 1];
+                        let b = bmp.data[offset];
+                        let a = bmp.data[offset + 3];
+                        let px = cx + dx;
+                        let py = cy + dy;
+                        let _ = canvas.fill_rect(
+                            Rect::new(Point::new(px, py), LogicalSize::new(1, 1)),
+                            Color::new(r, g, b, a),
+                        );
+                    }
+                }
+            }
+        }
     }
 
     fn is_enabled(&self) -> bool {

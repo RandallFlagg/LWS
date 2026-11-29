@@ -7,3 +7,4 @@ description = "Reusable controls, layout, text rendering, popups, context menus,
 lws-core = { path = "../lws-core" }
 lws-platform = { path = "../lws-platform" }
 lws-event = { path = "../lws-event" }
+fontdue = { path = "../vendor/fontdue" }

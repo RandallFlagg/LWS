@@ -1,8 +1,18 @@
 //! Base control trait and types.
 
+use crate::canvas::Canvas;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::{KeyCode, MouseButton};
 use lws_core::window_types::LogicalSize;
+
+/// Phase of a text edit transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EditPhase {
+    #[default]
+    Preview,
+    Commit,
+    Cancel,
+}
 
 /// Base trait for all UI controls.
 pub trait Control {
@@ -21,8 +31,8 @@ pub trait Control {
     /// Handles an event. Returns `Handled` if the control consumed it.
     fn handle_event(&mut self, event: &AnyEvent) -> EventResponse;
 
-    /// Paint the control.
-    fn paint(&self);
+    /// Paint the control using the given canvas.
+    fn paint(&self, canvas: &dyn Canvas);
 
     /// Returns whether the control is enabled.
     fn is_enabled(&self) -> bool;
@@ -95,7 +105,7 @@ impl Control for BaseControl {
         EventResponse::Unhandled
     }
 
-    fn paint(&self) {}
+    fn paint(&self, _canvas: &dyn Canvas) {}
 
     fn is_enabled(&self) -> bool {
         self.enabled
@@ -125,6 +135,9 @@ pub struct Button {
     pub base: BaseControl,
     pub text: String,
     pub on_click: Option<Box<dyn FnMut()>>,
+    pub flat: bool,
+    pub size_to_content: bool,
+    pub focus_loss_phase: EditPhase,
 }
 
 impl Button {
@@ -133,6 +146,9 @@ impl Button {
             base: BaseControl::new(100, 30),
             text: text.to_string(),
             on_click: None,
+            flat: false,
+            size_to_content: false,
+            focus_loss_phase: EditPhase::Commit,
         }
     }
 
@@ -142,11 +158,27 @@ impl Button {
     {
         self.on_click = Some(Box::new(f));
     }
+
+    pub fn set_flat(&mut self, flat: bool) {
+        self.flat = flat;
+    }
+
+    pub fn set_size_to_content(&mut self, size_to_content: bool) {
+        self.size_to_content = size_to_content;
+    }
+
+    pub fn set_focus_loss_phase(&mut self, phase: EditPhase) {
+        self.focus_loss_phase = phase;
+    }
 }
 
 impl Control for Button {
     fn desired_size(&self) -> LogicalSize {
-        LogicalSize::new(self.text.len() as i32 * 8 + 20, 30)
+        if self.size_to_content {
+            LogicalSize::new(self.text.len() as i32 * 8 + 20, 30)
+        } else {
+            LogicalSize::new(self.base.width.max(self.text.len() as i32 * 8 + 20), 30)
+        }
     }
 
     fn min_size(&self) -> LogicalSize {
@@ -177,15 +209,43 @@ impl Control for Button {
                 EventResponse::Handled
             }
             AnyEvent::Paint(_) => {
-                self.paint();
+                // Paint is dispatched directly by UIHost::render(); see host.rs.
                 EventResponse::Handled
             }
             _ => EventResponse::Unhandled,
         }
     }
 
-    fn paint(&self) {
-        // Button rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
+        let rect = lws_core::window_types::Rect::new(
+            lws_core::window_types::Point::new(self.base.x, self.base.y),
+            lws_core::window_types::LogicalSize::new(self.base.width, self.base.height),
+        );
+        let bg = if self.flat {
+            lws_core::bitmap::Color::new(255, 255, 255, 0)
+        } else {
+            lws_core::bitmap::Color::new(220, 220, 220, 255)
+        };
+        let border = if self.flat {
+            lws_core::bitmap::Color::new(0, 0, 0, 0)
+        } else {
+            lws_core::bitmap::Color::new(128, 128, 128, 255)
+        };
+        let text_color = lws_core::bitmap::Color::new(0, 0, 0, 255);
+        let _ = canvas.fill_rect(rect, bg);
+        if self.base.width > 0 && self.base.height > 0 {
+            let _ = canvas.draw_rect(rect, border, 1.0);
+        }
+        // Center text horizontally and vertically
+        let text_w = self.text.len() as i32 * 6 + 4;
+        let text_x = self.base.x + (self.base.width - text_w).max(0) / 2;
+        let text_y = self.base.y + (self.base.height - 12).max(0) / 2 + 2;
+        let _ = canvas.draw_text(
+            &self.text,
+            lws_core::window_types::Point::new(text_x, text_y),
+            text_color,
+            12.0,
+        );
     }
 
     fn is_enabled(&self) -> bool {

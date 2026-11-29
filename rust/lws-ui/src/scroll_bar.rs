@@ -1,5 +1,6 @@
 //! ScrollBar control — a scrollable range indicator with thumb.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
 use lws_core::event::{AnyEvent, EventResponse, MouseMove};
 use lws_core::input::MouseButton;
@@ -69,6 +70,17 @@ impl ScrollBar {
 
     pub fn set_page_size(&mut self, page_size: i32) {
         self.page_size = page_size;
+    }
+
+    /// Sets the page size as a ratio of the visible range (0.0..=1.0), matching C++ `SetPage`.
+    pub fn set_page(&mut self, ratio: f64) {
+        let range = (self.maximum - self.minimum).max(1);
+        let track_length = if self.orientation == Orientation::Vertical {
+            self.base.height
+        } else {
+            self.base.width
+        };
+        self.page_size = (track_length as f64 * ratio.clamp(0.0, 1.0)) as i32;
     }
 
     pub fn on_value_changed<F>(&mut self, f: F)
@@ -212,8 +224,23 @@ impl Control for ScrollBar {
         }
     }
 
-    fn paint(&self) {
-        // ScrollBar rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.base.visible {
+            return;
+        }
+        let track_rect = lws_core::window_types::Rect::new(
+            lws_core::window_types::Point::new(self.base.x, self.base.y),
+            lws_core::window_types::LogicalSize::new(self.base.width, self.base.height),
+        );
+        let track_color = lws_core::bitmap::Color::new(230, 230, 230, 255);
+        let thumb_color = lws_core::bitmap::Color::new(160, 160, 160, 255);
+        let _ = canvas.fill_rect(track_rect, track_color);
+        let (tx, ty, tw, th) = self.thumb_rect();
+        let thumb_rect = lws_core::window_types::Rect::new(
+            lws_core::window_types::Point::new(tx, ty),
+            lws_core::window_types::LogicalSize::new(tw, th),
+        );
+        let _ = canvas.fill_rect(thumb_rect, thumb_color);
     }
 
     fn is_enabled(&self) -> bool {

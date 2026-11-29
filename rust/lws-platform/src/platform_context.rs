@@ -238,6 +238,24 @@ impl PlatformContext {
         monitors.into_iter().find(|m| m.is_primary)
     }
 
+    /// Create a popup surface for dropdowns, context menus, and submenus.
+    pub fn create_popup(
+        &self,
+        parent_x: i32,
+        parent_y: i32,
+        width: i32,
+        height: i32,
+    ) -> LwsResult<()> {
+        let backend = self.backend.borrow();
+        let backend = match backend.as_ref() {
+            Some(b) => b,
+            None => return Err(LwsError::PlatformNotInitialized),
+        };
+        let result = backend.create_popup(parent_x, parent_y, width, height);
+        drop(backend);
+        result
+    }
+
     /// Set the unhandled exception handler.
     pub fn set_unhandled_exception_handler(&self, _handler: Option<UnhandledExceptionHandler>) {
         *self.exception_handler.borrow_mut() = _handler;

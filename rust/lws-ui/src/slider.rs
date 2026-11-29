@@ -1,7 +1,19 @@
 //! Slider control — value selection along a track.
 
+use crate::canvas::Canvas;
+use crate::control::{BaseControl, Control};
+use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::KeyCode;
+use lws_core::window_types::{LogicalSize, Point, Rect};
+
+/// Slider value display mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SliderValueMode {
+    #[default]
+    Editable,
+    ReadOnly,
+}
 
 /// Slider — selects a numeric value along a horizontal or vertical track.
 pub struct Slider {
@@ -12,6 +24,15 @@ pub struct Slider {
     pub horizontal: bool,
     pub dragging: bool,
     pub on_value_changed: Option<Box<dyn FnMut(f64)>>,
+    pub filled: bool,
+    pub value_display: SliderValueMode,
+    /// Control rect and state.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub enabled: bool,
+    pub visible: bool,
 }
 
 impl Slider {
@@ -24,6 +45,14 @@ impl Slider {
             horizontal: true,
             dragging: false,
             on_value_changed: None,
+            filled: false,
+            value_display: SliderValueMode::Editable,
+            x: 0,
+            y: 0,
+            width: 150,
+            height: 20,
+            enabled: true,
+            visible: true,
         }
     }
 
@@ -42,6 +71,10 @@ impl Slider {
         self.min = min;
         self.max = max;
         self.value = self.value.clamp(min, max);
+    }
+
+    pub fn set_value_display(&mut self, mode: SliderValueMode) {
+        self.value_display = mode;
     }
 
     pub fn increment(&mut self) {
@@ -95,5 +128,150 @@ impl Slider {
 impl Default for Slider {
     fn default() -> Self {
         Self::new(0.0, 100.0, 50.0)
+    }
+}
+
+impl Control for Slider {
+    fn desired_size(&self) -> LogicalSize {
+        LogicalSize::new(self.width, self.height)
+    }
+
+    fn min_size(&self) -> LogicalSize {
+        LogicalSize::new(40, 16)
+    }
+
+    fn set_rect(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.x = x;
+        self.y = y;
+        self.width = width;
+        self.height = height;
+    }
+
+    fn rect(&self) -> (i32, i32, i32, i32) {
+        (self.x, self.y, self.width, self.height)
+    }
+
+    fn handle_event(&mut self, event: &AnyEvent) -> EventResponse {
+        use lws_core::event::{KeyDown, KeyUp, MouseButtonEvent};
+        use lws_core::input::MouseButton;
+        match event {
+            AnyEvent::MouseButton(MouseButtonEvent {
+                button: MouseButton::Left,
+                pressed: true,
+                position: Point { x, y },
+                ..
+            }) => {
+                if self.enabled && self.visible {
+                    self.dragging = true;
+                    let track_x = if self.horizontal { *x } else { *y };
+                    let track_start = if self.horizontal { self.x } else { self.y };
+                    let track_size = if self.horizontal {
+                        self.width
+                    } else {
+                        self.height
+                    };
+                    let t =
+                        ((track_x - track_start) as f64 / track_size.max(1) as f64).clamp(0.0, 1.0);
+                    self.set_value(self.min + t * (self.max - self.min));
+                    EventResponse::Handled
+                } else {
+                    EventResponse::Unhandled
+                }
+            }
+            AnyEvent::KeyDown(KeyDown { key, .. }) => self.handle_key(*key),
+            AnyEvent::KeyUp(KeyUp { key, .. }) => self.handle_key(*key),
+            _ => EventResponse::Unhandled,
+        }
+    }
+
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.visible {
+            return;
+        }
+        let track_color = Color::new(200, 200, 200, 255);
+        let thumb_color = Color::new(0, 120, 215, 255);
+        let border_color = Color::new(128, 128, 128, 255);
+        let text_color = Color::new(0, 0, 0, 255);
+        let fill_color = Color::new(0, 120, 215, 255);
+
+        if self.horizontal {
+            let track_rect = Rect::new(
+                Point::new(self.x, self.y + self.height / 2 - 2),
+                LogicalSize::new(self.width, 4),
+            );
+            let _ = canvas.fill_rect(track_rect, track_color);
+            let t = (self.value - self.min) / (self.max - self.min).max(0.0001);
+            let fill_w = (t * self.width as f64) as i32;
+            if self.filled {
+                let fill_rect = Rect::new(
+                    Point::new(self.x, self.y + self.height / 2 - 2),
+                    LogicalSize::new(fill_w, 4),
+                );
+                let _ = canvas.fill_rect(fill_rect, fill_color);
+            }
+            let thumb_x = self.x + fill_w;
+            let thumb_rect = Rect::new(
+                Point::new(thumb_x.saturating_sub(6), self.y),
+                LogicalSize::new(12, self.height),
+            );
+            let _ = canvas.fill_rect(thumb_rect, thumb_color);
+            let _ = canvas.draw_rect(thumb_rect, border_color, 1.0);
+            if self.value_display == SliderValueMode::Editable {
+                let label = format!("{:.1}", self.value);
+                let _ = canvas.draw_text(
+                    &label,
+                    Point::new(self.x + self.width / 2 - 12, self.y + self.height + 4),
+                    text_color,
+                    10.0,
+                );
+            }
+        } else {
+            let track_rect = Rect::new(
+                Point::new(self.x + self.width / 2 - 2, self.y),
+                LogicalSize::new(4, self.height),
+            );
+            let _ = canvas.fill_rect(track_rect, track_color);
+            let t = (self.value - self.min) / (self.max - self.min).max(0.0001);
+            let fill_h = (t * self.height as f64) as i32;
+            if self.filled {
+                let fill_rect = Rect::new(
+                    Point::new(self.x + self.width / 2 - 2, self.y + self.height - fill_h),
+                    LogicalSize::new(4, fill_h),
+                );
+                let _ = canvas.fill_rect(fill_rect, fill_color);
+            }
+            let thumb_y = self.y + self.height - fill_h;
+            let thumb_rect = Rect::new(
+                Point::new(self.x, thumb_y.saturating_sub(6)),
+                LogicalSize::new(self.width, 12),
+            );
+            let _ = canvas.fill_rect(thumb_rect, thumb_color);
+            let _ = canvas.draw_rect(thumb_rect, border_color, 1.0);
+            if self.value_display == SliderValueMode::Editable {
+                let label = format!("{:.1}", self.value);
+                let _ = canvas.draw_text(
+                    &label,
+                    Point::new(self.x + self.width + 4, self.y + self.height / 2 - 6),
+                    text_color,
+                    10.0,
+                );
+            }
+        }
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+
+    fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
     }
 }

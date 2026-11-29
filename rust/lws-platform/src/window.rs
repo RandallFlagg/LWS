@@ -33,6 +33,7 @@ pub struct Window {
     snapping_role: RefCell<WindowSnappingRole>,
     client_size_limits: RefCell<ClientSizeLimits>,
     placement: RefCell<WindowPlacement>,
+    parent: RefCell<Option<Rc<RefCell<Window>>>>,
 }
 
 impl Window {
@@ -49,6 +50,7 @@ impl Window {
             snapping_role: RefCell::new(WindowSnappingRole::Independent),
             client_size_limits: RefCell::new(ClientSizeLimits::default()),
             placement: RefCell::new(WindowPlacement::default()),
+            parent: RefCell::new(None),
         }
     }
 
@@ -307,9 +309,31 @@ impl Window {
         self.placement.borrow().clone()
     }
 
+    /// Set the parent window for child-window relationships.
+    pub fn set_parent(&self, parent: Option<&Rc<RefCell<Window>>>) {
+        *self.parent.borrow_mut() = parent.map(Rc::clone);
+    }
+
+    /// Get the parent window, if any.
+    pub fn get_parent(&self) -> Option<Rc<RefCell<Window>>> {
+        self.parent.borrow().clone()
+    }
+
     /// Get the platform context.
     pub fn context(&self) -> Rc<RefCell<PlatformContext>> {
         Rc::clone(&self.context)
+    }
+
+    /// Create a popup surface for dropdowns, context menus, and submenus.
+    pub fn create_popup(
+        &self,
+        parent_x: i32,
+        parent_y: i32,
+        width: i32,
+        height: i32,
+    ) -> LwsResult<()> {
+        let ctx = self.context.borrow();
+        ctx.create_popup(parent_x, parent_y, width, height)
     }
 
     /// Set the window title.

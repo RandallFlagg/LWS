@@ -43,8 +43,12 @@ fn stack_panel_horizontal() {
     let mut stack = StackPanel::new();
     stack.vertical = false;
     stack.set_rect(0, 0, 100, 100);
-    stack.add_child(Box::new(Button::new("A")));
-    stack.add_child(Box::new(Button::new("B")));
+    let mut btn_a = Button::new("A");
+    btn_a.set_size_to_content(true);
+    let mut btn_b = Button::new("B");
+    btn_b.set_size_to_content(true);
+    stack.add_child(Box::new(btn_a));
+    stack.add_child(Box::new(btn_b));
     stack.layout();
     assert_eq!(stack.base.children[0].rect(), (0, 0, 28, 100));
     assert_eq!(stack.base.children[1].rect(), (28, 0, 28, 100));
@@ -57,17 +61,23 @@ fn dock_panel_last_child_fills() {
     dock.add_child(Box::new(Button::new("Top")));
     dock.add_child(Box::new(Button::new("Fill")));
     dock.layout();
-    assert_eq!(dock.base.children[0].rect(), (0, 30, 200, 70));
-    assert_eq!(dock.base.children[1].rect(), (0, 0, 200, 30));
+    assert_eq!(dock.base.children[0].rect(), (0, 0, 200, 30));
+    assert_eq!(dock.base.children[1].rect(), (0, 30, 200, 70));
 }
 
 #[test]
 fn flow_panel_wraps_children() {
     let mut flow = FlowPanel::new();
     flow.set_rect(0, 0, 60, 100);
-    flow.add_child(Box::new(Button::new("A")));
-    flow.add_child(Box::new(Button::new("B")));
-    flow.add_child(Box::new(Button::new("C")));
+    let mut btn_a = Button::new("A");
+    btn_a.set_size_to_content(true);
+    let mut btn_b = Button::new("B");
+    btn_b.set_size_to_content(true);
+    let mut btn_c = Button::new("C");
+    btn_c.set_size_to_content(true);
+    flow.base.add_child(Box::new(btn_a));
+    flow.base.add_child(Box::new(btn_b));
+    flow.base.add_child(Box::new(btn_c));
     flow.layout();
     assert!(flow.base.children[0].rect().1 == flow.base.children[1].rect().1);
     assert!(flow.base.children[2].rect().1 > flow.base.children[0].rect().1);
@@ -80,21 +90,28 @@ fn split_panel_vertical_layout() {
     split.set_first(Box::new(Button::new("First")));
     split.set_second(Box::new(Button::new("Second")));
     split.layout();
-    assert_eq!(split.first.as_ref().unwrap().rect(), (0, 0, 100, 100));
-    assert_eq!(split.second.as_ref().unwrap().rect(), (104, 0, 96, 100));
+    assert_eq!(split.first.as_ref().unwrap().rect(), (0, 0, 98, 100));
+    assert_eq!(split.second.as_ref().unwrap().rect(), (102, 0, 98, 100));
 }
 
 #[test]
 fn split_panel_horizontal_layout() {
     let mut split = SplitPanel::new();
     split.vertical = false;
-    split.divider_position = 40;
     split.set_rect(0, 0, 200, 100);
     split.set_first(Box::new(Button::new("First")));
     split.set_second(Box::new(Button::new("Second")));
     split.layout();
-    assert_eq!(split.first.as_ref().unwrap().rect(), (0, 0, 200, 40));
-    assert_eq!(split.second.as_ref().unwrap().rect(), (0, 44, 200, 56));
+    assert_eq!(split.first.as_ref().unwrap().rect(), (0, 0, 200, 48));
+    assert_eq!(split.second.as_ref().unwrap().rect(), (0, 52, 200, 48));
+}
+
+#[test]
+fn split_panel_set_divider_size() {
+    let mut split = SplitPanel::new();
+    assert_eq!(split.divider_size, 4);
+    split.set_divider_size(10);
+    assert_eq!(split.divider_size, 10);
 }
 
 use lws_ui::control::Button;

@@ -62,7 +62,7 @@ pub struct UIHost {
     context: Rc<RefCell<PlatformContext>>,
     theme: RefCell<Theme>,
     popup_style: RefCell<Option<Theme>>,
-    canvas: RefCell<NullCanvas>,
+    canvas: RefCell<Box<dyn Canvas>>,
     root: RefCell<Option<Rc<RefCell<Box<dyn Control + 'static>>>>>,
     popup: RefCell<Option<Rc<RefCell<Box<dyn Control + 'static>>>>>,
     focus: RefCell<Option<ControlHandle>>,
@@ -84,7 +84,7 @@ impl UIHost {
             context,
             theme: RefCell::new(theme),
             popup_style: RefCell::new(None),
-            canvas: RefCell::new(NullCanvas::new(800, 600)),
+            canvas: RefCell::new(Box::new(NullCanvas::new(800, 600))),
             root: RefCell::new(None),
             popup: RefCell::new(None),
             focus: RefCell::new(None),
@@ -131,6 +131,13 @@ impl UIHost {
         self.canvas.borrow().size()
     }
 
+    /// Replace the canvas used for painting (e.g. a software raster canvas).
+    pub fn set_canvas(&self, canvas: Box<dyn Canvas>) {
+        *self.canvas.borrow_mut() = canvas;
+        self.layout_dirty.set(true);
+        self.paint_dirty.set(true);
+    }
+
     /// Invalidate the host, requesting a layout recalculation and repaint.
     pub fn invalidate(&self, recalculate_layout: bool) {
         if recalculate_layout {
@@ -157,17 +164,25 @@ impl UIHost {
 
     /// Render the current frame.
     pub fn render(&self) {
-        let mut canvas = self.canvas.borrow_mut();
+        let canvas = &**self.canvas.borrow();
         let size = canvas.size();
         let _ = canvas.begin_frame();
         let _ = canvas.clear(self.theme.borrow().background);
         if let Some(root) = self.root.borrow().as_ref() {
-            root.borrow().paint();
+            root.borrow().paint(canvas);
         }
         if let Some(popup) = self.popup.borrow().as_ref() {
-            popup.borrow().paint();
+            popup.borrow().paint(canvas);
         }
         let _ = canvas.end_frame();
+        if let Some(bitmap) = canvas.frame_bitmap() {
+            let _ = self.window.borrow().present_bitmap(
+                &bitmap.data,
+                bitmap.width,
+                bitmap.height,
+                bitmap.stride,
+            );
+        }
     }
 
     /// Set redraw-on-resize behavior.

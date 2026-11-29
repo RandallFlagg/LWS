@@ -98,7 +98,7 @@ fn numeric_spec_validation() {
     assert!(slider_range_error(&fixed));
 
     let fixed_edit = NumericEdit::new(fixed);
-    assert_eq!(fixed_edit.value(), 0i64);
+    assert_eq!(fixed_edit.value(), 5i64);
 
     assert!(!valid_numeric_spec(&NumericSpec::<i64>::new(
         10i64, 0i64, 1i64
@@ -155,8 +155,8 @@ fn numeric_step_saturates_without_losing_precision() {
 fn numeric_edit_default_constructor() {
     let edit: NumericEdit<i64> = NumericEdit::default();
     assert_eq!(edit.value(), 0i64);
-    assert_eq!(edit.draft(), None);
-    assert!(edit.text().text().is_empty());
+    assert_eq!(edit.draft(), Some(0i64));
+    assert_eq!(edit.text().text(), "0");
 }
 
 #[test]

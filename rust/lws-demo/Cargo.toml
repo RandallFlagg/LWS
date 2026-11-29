@@ -7,3 +7,9 @@ description = "LWSUI demo — simplified port of C++ demo.cpp Showcase"
 lws-core = { path = "../lws-core" }
 lws-platform = { path = "../lws-platform" }
 lws-ui = { path = "../lws-ui" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+lws-win32 = { path = "../lws-win32" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lws-wayland = { path = "../lws-wayland" }

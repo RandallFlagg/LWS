@@ -1,5 +1,6 @@
 //! StackPanel container — lays out child controls vertically or horizontally.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::window_types::LogicalSize;
@@ -123,10 +124,9 @@ impl Control for StackPanel {
         EventResponse::Unhandled
     }
 
-    fn paint(&self) {
-        // StackPanel rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
         for child in &self.children {
-            child.paint();
+            child.paint(canvas);
         }
     }
 

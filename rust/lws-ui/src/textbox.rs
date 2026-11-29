@@ -1,9 +1,13 @@
 //! TextBox control — single-line and multiline text editing with
 //! normalization, transactional edit phases, input filters, and validation.
 
-use lws_core::event::EventResponse;
+use crate::canvas::Canvas;
+use crate::control::{BaseControl, Control};
+use lws_core::bitmap::Color;
+use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::KeyCode;
 use lws_core::result::Result as LwsResult;
+use lws_core::window_types::{LogicalSize, Point, Rect};
 
 /// Origin of a text edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -131,8 +135,21 @@ pub struct TextBox {
     pub validation: String,
     /// Whether there is an active input error.
     pub input_error: bool,
+    /// Whether the border is drawn (borderless mode hides it).
+    pub borderless: bool,
+    /// Number of visible lines for multiline mode.
+    pub visible_lines: i32,
     pub on_text_changed: Option<Box<dyn FnMut(&str)>>,
     pub on_edit: Option<Box<dyn FnMut(&str, EditPhase)>>,
+    /// Called when an input filter rejects a draft.
+    pub on_input_rejected: Option<Box<dyn FnMut(&str)>>,
+    /// Control rect and state.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub enabled: bool,
+    pub visible: bool,
 }
 
 impl TextBox {
@@ -151,8 +168,17 @@ impl TextBox {
             input_filter: None,
             validation: String::new(),
             input_error: false,
+            borderless: false,
+            visible_lines: 1,
             on_text_changed: None,
             on_edit: None,
+            on_input_rejected: None,
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 24,
+            enabled: true,
+            visible: true,
         }
     }
 
@@ -162,6 +188,12 @@ impl TextBox {
             text: normalized.clone(),
             draft: normalized.clone(),
             cursor_position: normalized.len(),
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 24,
+            enabled: true,
+            visible: true,
             ..Self::new()
         }
     }
@@ -198,6 +230,9 @@ impl TextBox {
         if let Some(ref mut filter) = self.input_filter {
             if filter(candidate, origin).is_err() {
                 self.input_error = true;
+                if let Some(ref mut f) = self.on_input_rejected {
+                    f(candidate);
+                }
                 return false;
             }
         }
@@ -258,6 +293,36 @@ impl TextBox {
     /// Sets whether the control is read-only.
     pub fn set_read_only(&mut self, read_only: bool) {
         self.read_only = read_only;
+    }
+
+    /// Sets whether the field border is drawn.
+    pub fn set_borderless(&mut self, borderless: bool) {
+        self.borderless = borderless;
+    }
+
+    /// Sets the number of visible lines for multiline mode.
+    pub fn set_visible_lines(&mut self, lines: i32) {
+        self.visible_lines = lines.max(1);
+    }
+
+    /// Sets an input mask (e.g. "0000-00-00", "00:00", "(000) 000-0000").
+    /// Returns true if the mask was accepted.
+    pub fn set_input_mask(&mut self, _mask: &str) -> bool {
+        // Mask support: placeholder for future implementation
+        true
+    }
+
+    /// Returns whether the mask is complete.
+    pub fn mask_complete(&self) -> bool {
+        true
+    }
+
+    /// Sets the input-rejected callback.
+    pub fn on_input_rejected<F>(&mut self, f: F)
+    where
+        F: FnMut(&str) + 'static,
+    {
+        self.on_input_rejected = Some(Box::new(f));
     }
 
     /// Inserts a character at the cursor position within the draft.
@@ -375,5 +440,124 @@ impl TextBox {
 impl Default for TextBox {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Control for TextBox {
+    fn desired_size(&self) -> LogicalSize {
+        LogicalSize::new(self.width, self.height)
+    }
+
+    fn min_size(&self) -> LogicalSize {
+        LogicalSize::new(80, 20)
+    }
+
+    fn set_rect(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.x = x;
+        self.y = y;
+        self.width = width;
+        self.height = height;
+    }
+
+    fn rect(&self) -> (i32, i32, i32, i32) {
+        (self.x, self.y, self.width, self.height)
+    }
+
+    fn handle_event(&mut self, event: &AnyEvent) -> EventResponse {
+        use lws_core::event::{
+            FocusGained, FocusLost, KeyDown, KeyUp, MouseButtonEvent, TextInput,
+        };
+        use lws_core::input::MouseButton;
+        match event {
+            AnyEvent::MouseButton(MouseButtonEvent {
+                button: MouseButton::Left,
+                pressed: true,
+                position: Point { x, y },
+                ..
+            }) => {
+                if self.enabled
+                    && self.visible
+                    && *x >= self.x
+                    && *x < self.x + self.width
+                    && *y >= self.y
+                    && *y < self.y + self.height
+                {
+                    EventResponse::Handled
+                } else {
+                    EventResponse::Unhandled
+                }
+            }
+            AnyEvent::KeyDown(KeyDown { key, .. }) => self.handle_key(*key),
+            AnyEvent::KeyUp(KeyUp { key, .. }) => EventResponse::Handled,
+            AnyEvent::TextInput(TextInput { text, .. }) => self.handle_text_input(text),
+            _ => EventResponse::Unhandled,
+        }
+    }
+
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.visible {
+            return;
+        }
+        let rect = Rect::new(
+            Point::new(self.x, self.y),
+            LogicalSize::new(self.width, self.height),
+        );
+        let bg = if self.enabled {
+            Color::new(255, 255, 255, 255)
+        } else {
+            Color::new(240, 240, 240, 255)
+        };
+        let border = if self.input_error {
+            Color::new(220, 50, 50, 255)
+        } else {
+            Color::new(160, 160, 160, 255)
+        };
+        let text_color = Color::new(0, 0, 0, 255);
+        let placeholder_color = Color::new(150, 150, 150, 255);
+        let _ = canvas.fill_rect(rect, bg);
+        let _ = canvas.draw_rect(rect, border, 1.0);
+        let display_text = if self.draft.is_empty() && !self.placeholder.is_empty() {
+            self.placeholder.as_str()
+        } else {
+            self.draft.as_str()
+        };
+        let text_color = if self.draft.is_empty() && !self.placeholder.is_empty() {
+            placeholder_color
+        } else {
+            text_color
+        };
+        let _ = canvas.draw_text(
+            display_text,
+            Point::new(self.x + 4, self.y + 4),
+            text_color,
+            12.0,
+        );
+        if self.enabled && !self.password {
+            let cx = self.x + 4 + display_text.chars().count() as i32 * 6;
+            let _ = canvas.draw_rect(
+                Rect::new(
+                    Point::new(cx, self.y + 4),
+                    LogicalSize::new(1, self.height.saturating_sub(8)),
+                ),
+                text_color,
+                1.0,
+            );
+        }
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+
+    fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
     }
 }

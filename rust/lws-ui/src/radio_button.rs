@@ -1,5 +1,6 @@
 //! RadioButton control — mutually exclusive selection within a group.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::MouseButton;
@@ -87,8 +88,37 @@ impl Control for RadioButton {
         }
     }
 
-    fn paint(&self) {
-        // RadioButton rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.base.visible {
+            return;
+        }
+        let size = self.base.height.min(20);
+        let center_x = self.base.x + size / 2;
+        let center_y = self.base.y + size / 2;
+        let radius = size / 2 - 2;
+        let border_color = lws_core::bitmap::Color::new(128, 128, 128, 255);
+        let text_color = lws_core::bitmap::Color::new(0, 0, 0, 255);
+        let _ = canvas.stroke_circle(
+            lws_core::window_types::Point::new(center_x, center_y),
+            radius as f64,
+            1.0,
+            border_color,
+        );
+        if self.selected {
+            let _ = canvas.fill_circle(
+                lws_core::window_types::Point::new(center_x, center_y),
+                (radius - 2).max(2) as f64,
+                lws_core::bitmap::Color::new(0, 120, 215, 255),
+            );
+        }
+        let text_x = self.base.x + size + 4;
+        let text_y = self.base.y + 2;
+        let _ = canvas.draw_text(
+            &self.text,
+            lws_core::window_types::Point::new(text_x, text_y),
+            text_color,
+            12.0,
+        );
     }
 
     fn is_enabled(&self) -> bool {

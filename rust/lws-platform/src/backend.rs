@@ -68,6 +68,18 @@ pub trait Backend: Debug {
         height: u32,
         stride: u32,
     ) -> BackendResult<()>;
+
+    /// Create a popup surface for dropdowns, context menus, and submenus.
+    /// Returns NotSupported if the backend does not support popups.
+    fn create_popup(
+        &self,
+        _parent_x: i32,
+        _parent_y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> BackendResult<()> {
+        Err(LwsError::NotSupported)
+    }
 }
 
 /// Monitor information returned by the backend.

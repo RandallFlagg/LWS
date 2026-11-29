@@ -8,3 +8,5 @@ lws-core = { path = "../lws-core" }
 lws-platform = { path = "../lws-platform" }
 lws-event = { path = "../lws-event" }
 wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client"] }
+libc = "0.2"

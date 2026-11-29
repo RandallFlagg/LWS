@@ -1,5 +1,6 @@
 //! ComboBox control — drop-down list of choices backed by RadioButtons.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::input::MouseButton;
@@ -8,8 +9,17 @@ use lws_core::window_types::{LogicalSize, Point};
 /// A single choice in a ComboBox.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Choice {
-    pub id: u64,
     pub label: String,
+    pub value: String,
+}
+
+impl Choice {
+    pub fn new(label: &str, value: &str) -> Self {
+        Self {
+            label: label.to_string(),
+            value: value.to_string(),
+        }
+    }
 }
 
 /// ComboBox — a drop-down list of choices.
@@ -123,8 +133,65 @@ impl Control for ComboBox {
         }
     }
 
-    fn paint(&self) {
-        // ComboBox rendering handled by canvas backend
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.base.visible {
+            return;
+        }
+        let field_rect = lws_core::window_types::Rect::new(
+            lws_core::window_types::Point::new(self.base.x, self.base.y),
+            lws_core::window_types::LogicalSize::new(self.base.width, self.base.height),
+        );
+        let bg = lws_core::bitmap::Color::new(255, 255, 255, 255);
+        let border = lws_core::bitmap::Color::new(128, 128, 128, 255);
+        let text_color = lws_core::bitmap::Color::new(0, 0, 0, 255);
+        let muted = lws_core::bitmap::Color::new(128, 128, 128, 255);
+        let _ = canvas.fill_rect(field_rect, bg);
+        let _ = canvas.draw_rect(field_rect, border, 1.0);
+        // Draw value text
+        let _ = canvas.draw_text(
+            &self.value,
+            lws_core::window_types::Point::new(self.base.x + 4, self.base.y + 2),
+            text_color,
+            12.0,
+        );
+        // Draw drop-down arrow on the right
+        let arrow_x = self.base.x + self.base.width - 16;
+        let arrow_y = self.base.y + self.base.height / 2 - 2;
+        let _ = canvas.fill_rect(
+            lws_core::window_types::Rect::new(
+                lws_core::window_types::Point::new(arrow_x, arrow_y),
+                lws_core::window_types::LogicalSize::new(8, 4),
+            ),
+            muted,
+        );
+        if self.expanded {
+            // Draw expanded list items
+            let item_h = 20;
+            for (i, choice) in self.choices.iter().enumerate() {
+                let item_rect = lws_core::window_types::Rect::new(
+                    lws_core::window_types::Point::new(
+                        self.base.x,
+                        self.base.y + self.base.height + i as i32 * item_h,
+                    ),
+                    lws_core::window_types::LogicalSize::new(self.base.width, item_h),
+                );
+                let item_bg = if self.value == choice.label {
+                    lws_core::bitmap::Color::new(0, 120, 215, 255)
+                } else {
+                    lws_core::bitmap::Color::new(255, 255, 255, 255)
+                };
+                let _ = canvas.fill_rect(item_rect, item_bg);
+                let _ = canvas.draw_text(
+                    &choice.label,
+                    lws_core::window_types::Point::new(
+                        self.base.x + 4,
+                        self.base.y + self.base.height + i as i32 * item_h + 2,
+                    ),
+                    lws_core::bitmap::Color::new(0, 0, 0, 255),
+                    12.0,
+                );
+            }
+        }
     }
 
     fn is_enabled(&self) -> bool {

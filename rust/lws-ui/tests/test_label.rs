@@ -4,6 +4,7 @@
 
 use lws_core::event::AnyEvent;
 use lws_core::window_types::LogicalSize;
+use lws_ui::canvas::FontRole;
 use lws_ui::control::Control;
 use lws_ui::label::Label;
 
@@ -64,4 +65,22 @@ fn label_unhandled_events() {
         label.handle_event(&AnyEvent::Paint(lws_core::event::Paint)),
         lws_core::event::EventResponse::Unhandled
     );
+}
+
+#[test]
+fn label_wrap_toggle() {
+    let mut label = Label::new("Test");
+    assert!(!label.wrap);
+    label.set_wrap(true);
+    assert!(label.wrap);
+}
+
+#[test]
+fn label_font_role() {
+    let mut label = Label::new("Test");
+    assert_eq!(label.font_role, FontRole::Body);
+    label.set_font_role(FontRole::Heading);
+    assert_eq!(label.font_role, FontRole::Heading);
+    label.set_font_role(FontRole::Small);
+    assert_eq!(label.font_role, FontRole::Small);
 }

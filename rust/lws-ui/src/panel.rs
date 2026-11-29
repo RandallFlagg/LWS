@@ -1,9 +1,10 @@
 //! Panel container — a bordered background container for child controls.
 
+use crate::canvas::Canvas;
 use crate::control::{BaseControl, Control};
 use lws_core::bitmap::Color;
 use lws_core::event::{AnyEvent, EventResponse};
-use lws_core::window_types::LogicalSize;
+use lws_core::window_types::{LogicalSize, Point, Rect};
 
 /// Panel — a bordered background container.
 pub struct Panel {
@@ -11,6 +12,7 @@ pub struct Panel {
     pub background: Color,
     pub border_color: Color,
     pub border_thickness: i32,
+    pub padding: i32,
     pub children: Vec<Box<dyn Control>>,
 }
 
@@ -21,6 +23,7 @@ impl Panel {
             background: Color::new(255, 255, 255, 255),
             border_color: Color::new(200, 200, 200, 255),
             border_thickness: 1,
+            padding: 0,
             children: Vec::new(),
         }
     }
@@ -40,6 +43,10 @@ impl Panel {
     pub fn set_border(&mut self, color: Color, thickness: i32) {
         self.border_color = color;
         self.border_thickness = thickness;
+    }
+
+    pub fn set_padding(&mut self, padding: i32) {
+        self.padding = padding;
     }
 
     fn layout_children(&mut self) {
@@ -108,9 +115,18 @@ impl Control for Panel {
         EventResponse::Unhandled
     }
 
-    fn paint(&self) {
+    fn paint(&self, canvas: &dyn Canvas) {
+        if !self.base.visible {
+            return;
+        }
+        let rect = Rect::new(
+            Point::new(self.base.x, self.base.y),
+            LogicalSize::new(self.base.width, self.base.height),
+        );
+        let _ = canvas.fill_rect(rect, self.background);
+        let _ = canvas.draw_rect(rect, self.border_color, self.border_thickness as f64);
         for child in &self.children {
-            child.paint();
+            child.paint(canvas);
         }
     }
 
@@ -157,6 +173,14 @@ mod tests {
         panel.set_background(lws_core::bitmap::Color::new(240, 240, 240, 255));
         panel.set_border(lws_core::bitmap::Color::new(100, 100, 100, 255), 2);
         assert_eq!(panel.border_thickness, 2);
+    }
+
+    #[test]
+    fn panel_set_padding() {
+        let mut panel = Panel::new();
+        assert_eq!(panel.padding, 0);
+        panel.set_padding(12);
+        assert_eq!(panel.padding, 12);
     }
 
     #[test]
