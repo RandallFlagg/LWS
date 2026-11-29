@@ -7,6 +7,7 @@
 //! instead of a test double, so the window actually appears on screen.
 
 use lws_core::bitmap::Color;
+use lws_core::enums::WindowStyle;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::window_types::LogicalSize;
 use lws_platform::backend::Backend;
@@ -43,6 +44,18 @@ fn main() {
         .set_background_color(lws_core::bitmap::Color::new(255, 0, 0, 255))
         .expect("Failed to set background color");
     window.set_visible(true).expect("Failed to show window");
+
+    // Match C++ config.styles = Caption | CloseButton | MaximizeButton |
+    // MinimizeButton | ResizableBorder
+    window
+        .set_styles(
+            WindowStyle::Caption
+                | WindowStyle::CloseButton
+                | WindowStyle::MaximizeButton
+                | WindowStyle::MinimizeButton
+                | WindowStyle::ResizableBorder,
+        )
+        .expect("Failed to set window styles");
 
     let context_rc = Rc::clone(&context);
     window.listen(Box::new(move |event| {

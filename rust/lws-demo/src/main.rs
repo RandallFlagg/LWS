@@ -4,6 +4,7 @@
 //! C++ Showcase layout and behavior as closely as the Rust backend allows.
 
 use lws_core::bitmap::Color;
+use lws_core::enums::WindowStyleFlags;
 use lws_core::event::{AnyEvent, EventResponse};
 use lws_core::window_types::{LogicalSize, Point, Rect};
 use lws_platform::backend::Backend;
@@ -330,7 +331,46 @@ impl Control for Preview {
         self.base.visible
     }
     fn set_visible(&mut self, visible: bool) {
-        self.base.visible = visible;
+        self.base.set_visible(visible);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SplitPanelHandle — wraps Rc<RefCell<SplitPanel>> as a Control
+// ---------------------------------------------------------------------------
+
+struct SplitPanelHandle(Rc<RefCell<SplitPanel>>);
+
+impl Control for SplitPanelHandle {
+    fn desired_size(&self) -> LogicalSize {
+        self.0.borrow().desired_size()
+    }
+    fn min_size(&self) -> LogicalSize {
+        self.0.borrow().min_size()
+    }
+    fn set_rect(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        self.0.borrow_mut().set_rect(x, y, w, h);
+    }
+    fn rect(&self) -> (i32, i32, i32, i32) {
+        self.0.borrow().rect()
+    }
+    fn handle_event(&mut self, event: &AnyEvent) -> EventResponse {
+        self.0.borrow_mut().handle_event(event)
+    }
+    fn paint(&self, canvas: &dyn lws_ui::canvas::Canvas) {
+        self.0.borrow().paint(canvas);
+    }
+    fn is_enabled(&self) -> bool {
+        self.0.borrow().is_enabled()
+    }
+    fn set_enabled(&mut self, enabled: bool) {
+        self.0.borrow_mut().set_enabled(enabled);
+    }
+    fn is_visible(&self) -> bool {
+        self.0.borrow().is_visible()
+    }
+    fn set_visible(&mut self, visible: bool) {
+        self.0.borrow_mut().set_visible(visible);
     }
 }
 
@@ -382,6 +422,7 @@ struct App {
     circle_radio: Rc<RefCell<RadioButton>>,
     tile_radio: Rc<RefCell<RadioButton>>,
     status_lbl: Rc<RefCell<Label>>,
+    split_panel: Rc<RefCell<SplitPanel>>,
 }
 
 impl App {
@@ -431,6 +472,7 @@ impl App {
             circle_radio: Rc::new(RefCell::new(RadioButton::new("Circles", "scene"))),
             tile_radio: Rc::new(RefCell::new(RadioButton::new("Tiles", "scene"))),
             status_lbl: Rc::new(RefCell::new(Label::new(""))),
+            split_panel: Rc::new(RefCell::new(SplitPanel::new())),
         }
     }
 
@@ -445,6 +487,10 @@ impl App {
             .borrow()
             .set_visible(true)
             .expect("Failed to show window");
+        window
+            .borrow()
+            .set_styles(WindowStyleFlags::all())
+            .expect("Failed to set window styles");
 
         let context_rc = Rc::clone(&context);
         window.borrow().listen(Box::new(move |event| {
@@ -571,8 +617,8 @@ impl App {
         ));
 
         // SplitPanel: Gallery | Preview
-        let mut split = SplitPanel::new();
-        split.vertical = false;
+        let split = Rc::clone(&self.split_panel);
+        split.borrow_mut().vertical = false;
 
         // Left: Gallery content (containers)
         let mut gallery_content = StackPanel::new();
@@ -628,19 +674,39 @@ impl App {
         let tree = TreeView::new(tree_root);
         gallery_content.add_child(Box::new(tree));
 
+        // TreeView Branch / Row example
+        let mut branch = lws_ui::tree_view::Branch::new("Container anatomy");
+        branch
+            .content_mut()
+            .add_child(Box::new(lws_ui::tree_view::Row::new(
+                Box::new(Label::new("Windows")),
+                Box::new(Label::new("1")),
+            )));
+        let ev_br = Rc::clone(&self.events);
+        let hosts_br = self.hosts.clone();
+        branch.on_expanded(move |on| {
+            (*ev_br.borrow()).set_text(if on {
+                "Branch expanded"
+            } else {
+                "Branch collapsed"
+            });
+            refresh_hosts(&hosts_br);
+        });
+        gallery_content.add_child(Box::new(branch));
+
         // Viewport example
         let viewport = Viewport::new(140);
         gallery_content.add_child(Box::new(viewport));
 
         gallery_content.set_rect(0, 0, 340, 800);
-        split.set_first(Box::new(gallery_content));
+        split.borrow_mut().set_first(Box::new(gallery_content));
 
         // Right: Preview control
         let preview1 = Preview::new(Rc::clone(&self.state));
         let (_preview1_handle, preview1_box) = HandleControl::wrap(preview1);
-        split.set_second(preview1_box);
+        split.borrow_mut().set_second(preview1_box);
 
-        split.set_rect(0, 0, 1060, 660);
+        split.borrow_mut().set_rect(0, 0, 1060, 660);
 
         // Assemble workspace root
         let mut workspace = StackPanel::new();
@@ -648,7 +714,7 @@ impl App {
         workspace.spacing = 12;
         workspace.add_child(Box::new(toolbar));
         workspace.add_child(Box::new(note));
-        workspace.add_child(Box::new(split));
+        workspace.add_child(Box::new(SplitPanelHandle(Rc::clone(&self.split_panel))));
         workspace.add_child(status_box);
         workspace.set_rect(0, 0, 1100, 760);
         main_host.set_root(Box::new(workspace));
@@ -703,8 +769,7 @@ impl App {
         });
         menu_bar.add_item(mi_reset);
 
-        let mut mi_sep = MenuItem::new("—");
-        mi_sep.enabled = false;
+        let mi_sep = MenuItem::separator();
         menu_bar.add_item(mi_sep);
 
         let _state_wg = Rc::clone(&self.state);
@@ -725,8 +790,10 @@ impl App {
 
         let _state_wr = Rc::clone(&self.state);
         let hosts = self.hosts.clone();
+        let split_panel = Rc::clone(&self.split_panel);
         let mut mi_w_reset_layout = MenuItem::new("Reset layout");
         mi_w_reset_layout.on_click(move || {
+            split_panel.borrow_mut().reset();
             refresh_hosts(&hosts);
         });
         menu_bar.add_item(mi_w_reset_layout);
@@ -749,6 +816,7 @@ impl App {
         let state_td = Rc::clone(&self.state);
         let hosts = self.hosts.clone();
         let mut mi_theme_dark = MenuItem::new("Theme: Dark");
+        mi_theme_dark.set_checked(self.state.borrow().theme == ThemePreset::Dark);
         mi_theme_dark.on_click(move || {
             let mut st = state_td.borrow_mut();
             st.theme = ThemePreset::Dark;
@@ -760,6 +828,7 @@ impl App {
         let state_tl = Rc::clone(&self.state);
         let hosts = self.hosts.clone();
         let mut mi_theme_light = MenuItem::new("Theme: Light");
+        mi_theme_light.set_checked(self.state.borrow().theme == ThemePreset::Light);
         mi_theme_light.on_click(move || {
             let mut st = state_tl.borrow_mut();
             st.theme = ThemePreset::Light;
@@ -771,6 +840,7 @@ impl App {
         let state_tw = Rc::clone(&self.state);
         let hosts = self.hosts.clone();
         let mut mi_theme_warm = MenuItem::new("Theme: Warm");
+        mi_theme_warm.set_checked(self.state.borrow().theme == ThemePreset::Warm);
         mi_theme_warm.on_click(move || {
             let mut st = state_tw.borrow_mut();
             st.theme = ThemePreset::Warm;
@@ -1150,7 +1220,26 @@ impl App {
         scroll_card.set_background(Color::new(255, 255, 255, 255));
         let scroll_lbl = Label::new("ScrollBar / Standalone");
         scroll_card.add_child(Box::new(scroll_lbl));
-        let scrollbar = ScrollBar::new();
+        let state_sb = Rc::clone(&self.state);
+        let ev_sb = Rc::clone(&self.events);
+        let hosts_sb = self.hosts.clone();
+        let mut scrollbar = ScrollBar::new();
+        scrollbar.on_edit(move |ratio, phase| {
+            {
+                let mut st_ref = state_sb.borrow_mut();
+                st_ref.opacity = ratio;
+            }
+            refresh_hosts(&hosts_sb);
+            (*ev_sb.borrow()).set_text(&format!(
+                "ScrollBar: {:.0}% ({})",
+                ratio * 100.0,
+                if phase == lws_ui::control::EditPhase::Preview {
+                    "preview"
+                } else {
+                    "commit"
+                }
+            ));
+        });
         scroll_card.add_child(Box::new(scrollbar));
         num_card.add_child(Box::new(scroll_card));
 
@@ -1375,6 +1464,9 @@ impl App {
         // SplitPreview: drawing | details
         let mut split_preview = SplitPreview::new(preview2_box, Box::new(details_label));
         split_preview.set_rect(0, 0, 500, 580);
+        let _side_by_side = split_preview.prefers_side_by_side();
+        split_preview.set_side_by_side(_side_by_side);
+        let _divider_parent = split_preview.divider(0).parent();
 
         let mut preview_stack = StackPanel::new();
         preview_stack.direction = StackDirection::Vertical;
@@ -1476,6 +1568,26 @@ impl App {
         tree_root.add_child(lws_ui::tree_view::TreeNode::new("Nested StackPanel"));
         let tree = TreeView::new(tree_root);
         gallery_content.add_child(Box::new(tree));
+
+        // TreeView Branch / Row example
+        let mut branch = lws_ui::tree_view::Branch::new("Container anatomy");
+        branch
+            .content_mut()
+            .add_child(Box::new(lws_ui::tree_view::Row::new(
+                Box::new(Label::new("Windows")),
+                Box::new(Label::new("1")),
+            )));
+        let ev_br = Rc::clone(&self.events);
+        let hosts_br = self.hosts.clone();
+        branch.on_expanded(move |on| {
+            (*ev_br.borrow()).set_text(if on {
+                "Branch expanded"
+            } else {
+                "Branch collapsed"
+            });
+            refresh_hosts(&hosts_br);
+        });
+        gallery_content.add_child(Box::new(branch));
 
         // Viewport example
         let viewport = Viewport::new(140);

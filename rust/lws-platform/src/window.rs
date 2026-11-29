@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use lws_core::bitmap::{Color, WindowIcon};
-use lws_core::enums::{ClientSizeLimits, WindowPlacement, WindowSnappingRole};
+use lws_core::enums::{ClientSizeLimits, WindowPlacement, WindowSnappingRole, WindowStyleFlags};
 use lws_core::event::{AnyEvent, EventCallback, WindowDestroying};
 use lws_core::input::CursorShape;
 use lws_core::result::Result as LwsError;
@@ -32,6 +32,7 @@ pub struct Window {
     background_color: RefCell<Color>,
     snapping_role: RefCell<WindowSnappingRole>,
     client_size_limits: RefCell<ClientSizeLimits>,
+    styles: RefCell<WindowStyleFlags>,
     placement: RefCell<WindowPlacement>,
     parent: RefCell<Option<Rc<RefCell<Window>>>>,
 }
@@ -49,6 +50,7 @@ impl Window {
             background_color: RefCell::new(Color::new(255, 255, 255, 255)),
             snapping_role: RefCell::new(WindowSnappingRole::Independent),
             client_size_limits: RefCell::new(ClientSizeLimits::default()),
+            styles: RefCell::new(WindowStyleFlags::empty()),
             placement: RefCell::new(WindowPlacement::default()),
             parent: RefCell::new(None),
         }
@@ -366,6 +368,17 @@ impl Window {
     /// Get the window background color.
     pub fn get_background_color(&self) -> Color {
         *self.background_color.borrow()
+    }
+
+    /// Set the window style flags.
+    pub fn set_styles(&self, styles: WindowStyleFlags) -> LwsResult<()> {
+        *self.styles.borrow_mut() = styles;
+        Ok(())
+    }
+
+    /// Get the window style flags.
+    pub fn get_styles(&self) -> WindowStyleFlags {
+        *self.styles.borrow()
     }
 
     /// Set the window snapping role.
