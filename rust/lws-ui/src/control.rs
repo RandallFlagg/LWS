@@ -45,6 +45,11 @@ pub trait Control {
 
     /// Sets whether the control is visible.
     fn set_visible(&mut self, visible: bool);
+
+    /// Cancels any pending edit, firing EditPhase::Cancel. Returns false if the cancel was rejected.
+    fn cancel_edit(&mut self) -> bool {
+        true
+    }
 }
 
 /// Control state flags.

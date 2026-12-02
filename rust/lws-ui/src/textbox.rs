@@ -272,6 +272,11 @@ impl TextBox {
         self.input_error = false;
     }
 
+    fn cancel_edit(&mut self) -> bool {
+        self.cancel();
+        true
+    }
+
     /// Sets a validation error message.
     pub fn set_validation(&mut self, message: &str) {
         self.validation = message.to_string();

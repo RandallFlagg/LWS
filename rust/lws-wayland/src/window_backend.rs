@@ -36,6 +36,8 @@ struct WaylandState {
     height: i32,
     // Popup support
     popups: Vec<Popup>,
+    // Pending placement requested before create_window.
+    pending_size: Option<LogicalSize>,
 }
 
 /// A live xdg_popup surface.
@@ -61,6 +63,7 @@ impl Default for WaylandState {
             width: 800,
             height: 600,
             popups: Vec::new(),
+            pending_size: None,
         }
     }
 }
@@ -290,6 +293,10 @@ impl Backend for WindowBackendWayland {
 
         let toplevel = xdg_surface.get_toplevel(&qhandle, ());
         toplevel.set_title("LWS".into());
+        if let Some(size) = state.pending_size.take() {
+            toplevel.set_min_size(size.x as i32, size.y as i32);
+            toplevel.set_max_size(size.x as i32, size.y as i32);
+        }
         state.toplevel = Some(toplevel);
 
         // Initial commit requests the first xdg configure.
@@ -368,8 +375,11 @@ impl Backend for WindowBackendWayland {
     fn request_placement(
         &self,
         _position: Option<Point>,
-        _client_size: Option<LogicalSize>,
+        client_size: Option<LogicalSize>,
     ) -> BackendResult<()> {
+        if let Some(size) = client_size {
+            self.state.borrow_mut().pending_size = Some(size);
+        }
         Ok(())
     }
 

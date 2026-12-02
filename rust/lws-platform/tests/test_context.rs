@@ -297,7 +297,7 @@ fn placement_requests_preserve_omitted_fields() {
         child
             .request_placement(None, Some(LogicalSize::new(200, 100)))
             .err(),
-        Some(LwsError::PlatformNotInitialized)
+        None
     );
 
     assert_eq!(parent.create(), Ok(()));

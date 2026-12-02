@@ -271,4 +271,14 @@ impl UIHost {
     pub fn is_focused(&self, handle: ControlHandle) -> bool {
         self.focus.borrow().map_or(false, |h| h == handle)
     }
+
+    /// Cancels any pending edit on the root control tree, firing EditPhase::Cancel.
+    /// Returns false if any control rejected the cancel.
+    pub fn finish(&self, phase: EditPhase) -> bool {
+        if let Some(root) = self.root.borrow().as_ref() {
+            root.borrow_mut().cancel_edit()
+        } else {
+            true
+        }
+    }
 }

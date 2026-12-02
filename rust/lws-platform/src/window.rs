@@ -61,6 +61,21 @@ impl Window {
         if self.created.get() {
             return Err(LwsError::AlreadyCreated);
         }
+        // Apply stored placement before creating the native window, so the
+        // backend can size the surface before its initial commit (matches C++
+        // WindowConfig.clientSize set before Create()).
+        {
+            let placement = self.placement.borrow();
+            if placement.client_size.x > 0 && placement.client_size.y > 0 {
+                let ctx = self.context.borrow();
+                let backend = ctx.backend.borrow();
+                let backend = match backend.as_ref() {
+                    Some(b) => b,
+                    None => return Err(LwsError::PlatformNotInitialized),
+                };
+                backend.request_placement(placement.position, Some(placement.client_size))?;
+            }
+        }
         let result = {
             let ctx = self.context.borrow();
             if !ctx.is_initialized() {
@@ -152,9 +167,6 @@ impl Window {
             if size.x <= 0 || size.y <= 0 {
                 return Err(LwsError::InvalidArgument);
             }
-        }
-        if !self.created.get() {
-            return Err(LwsError::PlatformNotInitialized);
         }
         let result = {
             let ctx = self.context.borrow();
@@ -390,6 +402,13 @@ impl Window {
     /// Get the window snapping role.
     pub fn get_snapping_role(&self) -> WindowSnappingRole {
         *self.snapping_role.borrow()
+    }
+
+    /// Requests window activation (brings to front). Returns `Ok(())` on success,
+    /// `Err(NotSupported)` if the backend cannot activate windows.
+    pub fn request_activation(&self) -> LwsResult<()> {
+        let _ = self;
+        Err(LwsError::NotSupported)
     }
 }
 

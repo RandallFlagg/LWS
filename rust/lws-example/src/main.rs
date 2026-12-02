@@ -57,6 +57,9 @@ fn main() {
         )
         .expect("Failed to set window styles");
 
+    // Match C++ config.clientSize = {800, 600} — set before create().
+    let _ = window.request_placement(None, Some(LogicalSize::new(800, 600)));
+
     let context_rc = Rc::clone(&context);
     let connection = window.listen(Box::new(move |event| {
         if matches!(event, AnyEvent::WindowDestroyed(_)) {
@@ -73,9 +76,6 @@ fn main() {
         eprintln!("Failed to create window");
         return;
     }
-
-    // Match C++ config.clientSize = {800, 600}
-    let _ = window.request_placement(None, Some(LogicalSize::new(800, 600)));
 
     // Present initial bitmap with background color. The Wayland backend needs
     // explicit presentation to map the surface; the C++ backend does this

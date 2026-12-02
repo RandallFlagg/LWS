@@ -752,6 +752,10 @@ impl App {
         let hosts = self.hosts.clone();
         let mut mi_reset = MenuItem::new("Reset values");
         mi_reset.on_click(move || {
+            // Cancel drafts before publishing the reset snapshot (matches C++ Finish(EditPhase::Cancel)).
+            if let (Some(c), Some(p)) = (hosts.get(1), hosts.get(3)) && (!c.finish(lws_ui::host::EditPhase::Cancel) || !p.finish(lws_ui::host::EditPhase::Cancel)) {
+                return;
+            }
             let mut st = state_rv.borrow_mut();
             st.title = "A connected showcase".to_string();
             st.scene = "Circles".to_string();
@@ -776,14 +780,34 @@ impl App {
         let hosts = self.hosts.clone();
         let mut mi_w_gallery = MenuItem::new("Controls Gallery");
         mi_w_gallery.on_click(move || {
+            if let Some(g) = hosts.get(1) {
+                g.window().borrow().set_visible(true).ok();
+                let _ = g.window().borrow().request_activation();
+            }
             refresh_hosts(&hosts);
         });
         menu_bar.add_item(mi_w_gallery);
+
+        let _state_wm = Rc::clone(&self.state);
+        let hosts_m = self.hosts.clone();
+        let mut mi_w_menu = MenuItem::new("Menu Gallery");
+        mi_w_menu.on_click(move || {
+            if let Some(m) = hosts_m.first() {
+                m.window().borrow().set_visible(true).ok();
+                let _ = m.window().borrow().request_activation();
+            }
+            refresh_hosts(&hosts_m);
+        });
+        menu_bar.add_item(mi_w_menu);
 
         let _state_we = Rc::clone(&self.state);
         let hosts = self.hosts.clone();
         let mut mi_w_events = MenuItem::new("Events");
         mi_w_events.on_click(move || {
+            if let Some(e) = hosts.get(2) {
+                e.window().borrow().set_visible(true).ok();
+                let _ = e.window().borrow().request_activation();
+            }
             refresh_hosts(&hosts);
         });
         menu_bar.add_item(mi_w_events);
